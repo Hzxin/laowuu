@@ -103,9 +103,10 @@ async function getEvents({ max = 8, config: cfg, showBubble } = {}) {
     }
   }
 
+  const now = Date.now();
   const all = [...googleEvents, ...local]
-    .filter((e) => !e.start || new Date(e.start).getTime() >= Date.now() - 86400000)
-    .sort((a, b) => new Date(a.start) - new Date(b.start))
+    .filter(e => eventStart(e)?.getTime() > now)
+    .sort((a, b) => eventStart(a) - eventStart(b))
     .slice(0, max);
 
   if (showBubble) {
@@ -211,6 +212,7 @@ module.exports = {
   getEvents,
   getEventsInRange,
   readLocalCalendar,
+  eventStart,
   addLocalEvent,
   deleteLocalEvent,
   DEFAULT_LOCAL_FILE,

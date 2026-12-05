@@ -417,16 +417,20 @@ function playFx(set) {
 }
 
 function announce(n) {
+  if (n.expiresAt != null && Date.now() >= n.expiresAt) return;
   playFx(n.kind === 'gmail' ? 'mail' : n.kind === 'task' && n.status === 'finished' ? 'done' : 'notification');
   showBubble(n.text, 8000);
   broadcast('notify:new', n);
 }
 
 let pollTimer = null;
+let localReminderTimer = null;
 
 function startPolling() {
   const minutes = Math.max(1, Number(config.get('refreshMinutes')) || 10);
   clearInterval(pollTimer);
+  clearInterval(localReminderTimer);
+  localReminderTimer = setInterval(() => notify.pollLocalReminders().forEach(announce), 30_000);
   pollTimer = setInterval(() => {
     notify.poll()
       .then((items) => items.forEach(announce))
@@ -1031,6 +1035,7 @@ app.on('before-quit', () => {
   walkTimer = null;
   clearInterval(pollTimer);
   pollTimer = null;
+  clearInterval(localReminderTimer);
   stopHotkeyWatcher();
   sound.stop();
   if (petWindow) {

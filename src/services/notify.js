@@ -10,6 +10,7 @@ const calendar = require('./calendar');
 const REMINDERS_FILE = path.join(os.homedir(), '.laowuu', 'reminders.json');
 const SOON_MS = 15 * 60 * 1000;
 const KEEP = 60;
+const REMINDER_WINDOW_MS = 60_000;
 
 // Reminders are plain JSON:
 //   [{ "text": "Call the vet", "at": "2026-12-06T09:30" }]
@@ -30,16 +31,15 @@ function loadState() {
   return {
     unreadIds: (s && s.unreadIds) || [],
     announcedEvents: (s && s.announcedEvents) || [],
-    firedReminders: (s && s.firedReminders) || [],
     seen: !!(s && s.seen),
   };
 }
 
 function saveState(state) {
   config.set('notifyState', {
+    ...config.get('notifyState'),
     unreadIds: state.unreadIds.slice(0, KEEP),
     announcedEvents: state.announcedEvents.slice(-KEEP),
-    firedReminders: state.firedReminders.slice(-KEEP),
     seen: true,
   });
 }
@@ -47,12 +47,11 @@ function saveState(state) {
 // Checks Gmail, the calendar and the reminders file, and returns the
 // notifications that should be announced. The first run only records a
 // baseline so you don't get a burst of old items.
-async function poll() {
+async function pollOnce() {
   const cfg = config.all();
   const state = loadState();
   const first = !state.seen;
   const out = [];
-  const now = Date.now();
 
   try {
     const mail = await gmail.getUnread({ max: 10, config: cfg });
@@ -75,10 +74,10 @@ async function poll() {
 
   try {
     const cal = await calendar.getEvents({ max: 12, config: cfg });
+    const now = Date.now();
     for (const ev of cal.events) {
-      if (!ev.start) continue;
-      const start = new Date(ev.start).getTime();
-      if (Number.isNaN(start)) continue;
+      const start = calendar.eventStart(ev)?.getTime();
+      if (!Number.isFinite(start)) continue;
       const delta = start - now;
       if (delta <= 0 || delta > SOON_MS) continue;
       const key = `${ev.id}@${ev.start}`;
@@ -88,7 +87,7 @@ async function poll() {
         const mins = Math.max(1, Math.round(delta / 60000));
         const title = (ev.title || 'Calendar event').slice(0, 48);
         const at = new Date(start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-        out.push({ kind: 'calendar', text: catLine(`Ears up! ${title} at ${at}, in ${mins} min.`,
+        out.push({ kind: 'calendar', expiresAt: start, text: catLine(`Ears up! ${title} at ${at}, in ${mins} min.`,
           `耳朵竖起来！${at} 的「${title}」，还有 ${mins} 分钟。`) });
       }
     }
@@ -96,23 +95,40 @@ async function poll() {
     console.warn('Calendar poll failed:', e.message);
   }
 
-  try {
-    const reminders = readReminders(cfg.remindersFile || REMINDERS_FILE);
-    for (const r of reminders) {
-      const at = new Date(r.at).getTime();
-      if (Number.isNaN(at)) continue;
-      if (at > now || now - at > 24 * 3600 * 1000) continue;
-      const key = `${r.at}|${r.text}`;
-      if (state.firedReminders.includes(key)) continue;
-      state.firedReminders.push(key);
-      if (!first) out.push({ kind: 'reminder', text: catLine(`Paw tap! ${String(r.text).slice(0, 70)}`, `爪子敲敲！${String(r.text).slice(0, 60)}`) });
-    }
-  } catch (e) {
-    console.warn('Reminder poll failed:', e.message);
-  }
-
+  out.push(...pollLocalReminders());
   saveState(state);
   return out;
 }
 
-module.exports = { poll, readReminders, REMINDERS_FILE };
+// A manual check can coincide with the timer. Deliver each batch to one caller.
+let inFlight;
+function poll() {
+  if (inFlight) return inFlight.then(() => []);
+  inFlight = pollOnce().finally(() => { inFlight = null; });
+  return inFlight;
+}
+
+function pollLocalReminders() {
+  const state = config.get('notifyState') || {};
+  const previous = new Set(state.firedReminders || []);
+  const current = new Set();
+  const out = [];
+  const now = Date.now();
+  for (const r of readReminders(config.get('remindersFile') || REMINDERS_FILE)) {
+    const at = Date.parse(r.at);
+    const expiresAt = at + REMINDER_WINDOW_MS;
+    if (!Number.isFinite(at) || now < at || now >= expiresAt) continue;
+    const key = `${r.at}|${r.text}`;
+    if (current.has(key)) continue;
+    current.add(key);
+    if (!state.seen || previous.has(key)) continue;
+    const label = String(r.text).slice(0, 70);
+    out.push({ kind: 'reminder', expiresAt, text: catLine(`Paw tap! ${label}`, `爪子敲敲！${label}`) });
+  }
+  if (previous.size !== current.size || [...current].some(key => !previous.has(key))) {
+    config.set('notifyState', { ...state, firedReminders: [...current] });
+  }
+  return out;
+}
+
+module.exports = { poll, pollLocalReminders, readReminders, REMINDERS_FILE };

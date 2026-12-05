@@ -215,7 +215,7 @@ Laowuu ships with six original synthesized cat calls. Preview a command, new mai
 
 ## Notifications
 
-Every few minutes Laowuu checks three sources and announces anything new:
+The desktop cat checks these sources while it is running.
 
 - **Gmail** — unread messages it has not seen before.
 - **Calendar** — an event starting within the next 15 minutes.
@@ -227,11 +227,13 @@ Every few minutes Laowuu checks three sources and announces anything new:
 ]
 ```
 
-The first check only records a baseline, so you never get a burst of old items.
+The first check records a baseline. The cat announces an upcoming calendar event once, before it starts. Personal reminders are checked locally every 30 seconds and expire one minute after their scheduled time.
 **Check mail & calendar now** in the *Voice* tab (or the right-click menu)
 forces a check.
 
 ## Jobsheet (CSV)
+
+WorkBuddy opens the jobsheet on request. It does not schedule daily prompts to fill it.
 
 One CSV per day at `~/.laowuu/jobsheet/<YYYY-MM-DD>.csv`, always with this
 header:
