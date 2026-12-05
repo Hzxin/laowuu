@@ -11,7 +11,7 @@ A grumpy orange tabby that lives on your macOS desktop. It watches your inbox
 and calendar, keeps a daily work log, shows your recent GitHub activity, and
 hands spoken or typed tasks to [WorkBuddy](https://www.workbuddy.ai).
 
-![Laowuu](src/assets/laowuu.png)
+![LaoWu and the seal-point Siamese facing each other](src/assets/companions.png)
 
 ## What it does
 
@@ -205,13 +205,9 @@ your keyboard brightness still changes while you talk. To stop that, turn on
 Change the key, or switch the hotkey off, in the *Voice* tab; a restart applies
 a new key.
 
-## Sounds (optional)
+## Sounds
 
-No audio ships with this repository — add your own clips to `assets/sounds/`.
-Every trigger silently does nothing when its clip is missing, so the app is
-fully functional without sound. See
-[`assets/sounds/README.md`](assets/sounds/README.md) for the filenames and
-triggers. Mute, volume and test buttons live in the *Voice* tab.
+Laowuu ships with six original synthesized cat calls. Preview a command, new mail, reminder, task completion or face-off in **Voice → Sounds**. A completed task earns a two-note chirp and a raised paw. Mute and volume apply to every cue. Optional personal clips take priority over the bundled sound for their trigger. [Sound filenames](assets/sounds/README.md)
 
 ## Notifications
 
@@ -251,19 +247,9 @@ plain decimals: `1.5`, not `1h30m`.
 
 ## Animations
 
-The cat is one flat PNG. `scripts/build-parts.sh` cuts it into a body layer plus
-four leg sprites and feathers the top edge of each leg, so limbs can move
-without ever opening a hole in the body. The resting pose is pixel-identical to
-the source image.
+The orange tabby and the blue-eyed seal-point Siamese each have six illustrated poses. Laowuu blinks, scratches an ear, arches his back and naps. The prowl animates alternating feet within 64 points of the spot where you placed him. Right-click **Switch to Siamese** or **Switch to LaoWu** for a face-off. The visitor approaches from the opposite side and becomes your desktop cat. Reduce Motion switches immediately.
 
-Regenerate the parts after changing `src/assets/laowuu.png`:
-
-```bash
-npm run build:parts
-```
-
-Preview idle, walk and scratch in a browser without launching Electron by
-opening `src/animation-preview.html`.
+Open [the animation preview](src/animation-preview.html) in a browser to try the poses using the same renderer as the app.
 
 ## Privacy
 
@@ -281,11 +267,11 @@ opening `src/animation-preview.html`.
 |------|---------|
 | `main.js` | Electron main process: windows, tray, right-click menu, IPC |
 | `preload.js` | secure renderer bridge |
-| `src/pet.*` | cat window, layered animations, dragging, hold-to-talk |
+| `src/pet.*` | cat window, pose rendering, dragging, hold-to-talk |
 | `src/panel.*` | control panel UI |
 | `src/bubble.*` | speech bubble window |
 | `src/animation-preview.html` | browser preview of the animations |
-| `src/assets/parts/` | generated body + leg sprites |
+| `src/assets/poses/` | tabby and Siamese character poses |
 | `src/services/auth.js` | Google OAuth with a local callback server |
 | `src/services/gmail.js` | unread Gmail reader |
 | `src/services/calendar.js` | Google + local calendar merger |
@@ -299,7 +285,7 @@ opening `src/animation-preview.html`.
 | `src/services/swallow.js` | moves dropped files to the Trash |
 | `src/services/config.js` | `~/.laowuu/config.json` persistence |
 | `native/laowuu-listen.swift` | macOS Speech recorder and transcriber |
-| `scripts/build-parts.sh` | regenerates the sprite parts |
+| `scripts/make-cues.py` | regenerates the original audio cues |
 | `scripts/make-app.sh` | generates `Laowuu.app` for this machine |
 
 ## Troubleshooting

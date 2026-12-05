@@ -8,7 +8,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APP="$ROOT/Laowuu.app"
 ELECTRON="$ROOT/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron"
-SRC_ICON="$ROOT/src/assets/laowuu.png"
+SRC_ICON="$ROOT/src/assets/pet-icon.png"
 
 if [ ! -x "$ELECTRON" ]; then
   echo "Electron is not installed. Run 'npm install' first." >&2

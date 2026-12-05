@@ -7,7 +7,7 @@
 </head>
 <body>
   <header class="titlebar">
-    <img class="avatar" src="assets/laowuu.png" alt="">
+    <img class="avatar" src="assets/poses/tabby/idle.webp" alt="">
     <div class="title-text">
       <strong>Laowuu</strong>
       <span>grumpy assistant, at your service</span>
@@ -303,11 +303,13 @@
 
       <div class="card">
         <h3>Sounds</h3>
-        <p class="sub small">A command plays a gentle "laowu" call. Notifications play the "negenegenege" clip.</p>
-        <div class="cmd-actions">
-          <button class="btn" id="testCommandSound">Test command</button>
-          <button class="btn ghost" id="testCommandLoudSound">Test loud version</button>
-          <button class="btn" id="testNotifySound">Test notification</button>
+        <div class="cmd-actions" aria-label="Preview sounds">
+          <button class="btn" data-cue="command">Command</button>
+          <button class="btn" data-cue="mail">New mail</button>
+          <button class="btn" data-cue="notification">Reminder</button>
+          <button class="btn" data-cue="done">Task finished</button>
+          <button class="btn" data-cue="meet">Face-off</button>
+          <button class="btn ghost" data-cue="commandLoud">Stronger call</button>
           <button class="btn ghost" id="checkNow">Check mail &amp; calendar now</button>
         </div>
         <label class="check">

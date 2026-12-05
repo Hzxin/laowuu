@@ -32,6 +32,7 @@ contextBridge.exposeInMainWorld('laowuu', {
   sendToWorkBuddy: (text) => ipcRenderer.invoke('workbuddy:send', text),
   openPrivacy: (name) => ipcRenderer.send('workbuddy:open-privacy', name),
 
+  onCoat: (callback) => ipcRenderer.on('pet:coat', (_event, state) => callback(state)),
   // sounds + notifications
   testSound: (set) => ipcRenderer.invoke('sound:test', set),
   setMuted: (muted) => ipcRenderer.invoke('sound:mute', muted),

@@ -43,51 +43,19 @@
 </head>
 <body>
   <div class="stage">
-    <div id="pet" class="pet" title="Click: panel · Double-click: scratch">
-      <div class="shadow"></div>
-      <div class="zzz">z z z</div>
-      <div class="cat-rig" aria-hidden="true">
-        <div class="cat-motion">
-          <img class="cat-layer cat-base" src="assets/laowuu.png" draggable="false" alt="">
-          <img class="cat-layer leg leg-fl" src="assets/laowuu.png" draggable="false" alt="">
-          <img class="cat-layer leg leg-fr" src="assets/laowuu.png" draggable="false" alt="">
-          <img class="cat-layer leg leg-rl" src="assets/laowuu.png" draggable="false" alt="">
-          <img class="cat-layer leg leg-rr" src="assets/laowuu.png" draggable="false" alt="">
-          <img class="cat-layer tail" src="assets/laowuu.png" draggable="false" alt="">
-          <div class="scratch-marks"><i></i><i></i><i></i></div>
-        </div>
-      </div>
-      <div id="badge" class="badge hidden">0</div>
-    </div>
+    <iframe id="demo" title="Laowuu animation" src="pet.html?preview=1" style="border:0;width:200px;height:172px;position:absolute;bottom:20px;left:70px"></iframe>
   </div>
-
   <div class="controls">
-    <button onclick="window.laowuuPet.walk(70)">Walk →</button>
-    <button onclick="window.laowuuPet.walk(-70)">← Walk</button>
-    <button onclick="window.laowuuPet.scratch()">Scratch</button>
+    <button data-action="left">← Walk</button><button data-action="right">Walk →</button>
+    <button data-action="scratch">Scratch</button><button data-action="hiss">Bristle</button>
+    <button data-action="nap">Nap</button><button data-action="done">Task done</button>
+    <button data-action="switch">Switch cat</button>
   </div>
-  <div id="status">Double-click the cat to scratch. Idle animations run automatically.</div>
-
   <script>
-    // Minimal stand-in for the Electron bridge so pet.js can run in a browser.
-    window.laowuu = {
-      drag() {},
-      savePosition() {},
-      openPanel() {},
-      say() {},
-      walk(dx) {
-        document.getElementById('status').textContent =
-          'Walking ' + (dx > 0 ? 'right' : 'left') + '…';
-      },
-      onPlay() {},
-      onBubbleText() {},
-    };
-  </script>
-  <script src="pet.js"></script>
-  <script>
-    const action = new URLSearchParams(location.search).get('act');
-    if (action === 'scratch') setTimeout(() => window.laowuuPet.scratch(), 120);
-    if (action === 'walk') setTimeout(() => window.laowuuPet.walk(70), 120);
+    const demo = document.querySelector('#demo');
+    function play(action) { demo.contentWindow.postMessage(action, '*'); }
+    document.querySelectorAll('[data-action]').forEach(button => button.onclick = () => play(button.dataset.action));
+    demo.onload = () => play(new URLSearchParams(location.search).get('act'));
   </script>
 </body>
 </html>

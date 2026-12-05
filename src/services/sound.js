@@ -29,6 +29,8 @@ const SETS = {
   ],
   // "那个那个那个" — played for notifications.
   notification: ['v1_nagege_tight_04.0-07.0.mp4'],
+  mail: ['sfx_cat_notification.mp4'],
+  meet: ['sfx_cat_meet.mp4'],
   // Played when a task you sent to WorkBuddy comes back.
   done: ['sfx_cat_received.mp4'],
   // Spare clips, available if you want extra triggers later.
@@ -43,50 +45,47 @@ let muted = false;
 let current = null;
 let volume = 0.6;
 
+const pending = [];
+let previous = '';
 function filesFor(set) {
-  return (SETS[set] || []).filter((f) => fs.existsSync(path.join(DIR, f)));
+  if (!Object.hasOwn(SETS, set)) return [];
+  const custom = SETS[set].filter(file => fs.existsSync(path.join(DIR, file)));
+  if (custom.length) return custom;
+  return fs.existsSync(path.join(DIR, set + '.wav')) ? [set + '.wav'] : [];
 }
-
-function pick(set) {
-  const files = filesFor(set);
-  if (!files.length) return null;
-  return path.join(DIR, files[Math.floor(Math.random() * files.length)]);
-}
-
-// Plays a clip from the named set with macOS afplay. Returns the child process
-// or null if the set is missing or sounds are muted.
-function play(set) {
-  if (muted) return null;
-  const file = pick(set);
-  if (!file) return null;
-  try {
-    if (current) {
-      try { current.kill(); } catch (e) { /* already finished */ }
-    }
-    // afplay's -v takes 0..1 (values above 1 are clamped by CoreAudio).
-    const args = ['-v', String(Math.max(0, Math.min(1, volume))), file];
-    const child = spawn('/usr/bin/afplay', args, { stdio: 'ignore' });
-    current = child;
-    child.on('close', () => { if (current === child) current = null; });
-    child.on('error', () => { if (current === child) current = null; });
-    return child;
-  } catch (e) {
-    return null;
-  }
-}
-
-function stop() {
+function play(set, preview = false) {
+  if (muted || volume <= 0) return;
+  if (preview) stop();
   if (current) {
-    try { current.kill(); } catch (e) { /* already finished */ }
-    current = null;
+    if (!pending.includes(set) && pending.length < 6) pending.push(set);
+    return;
   }
+  const files = filesFor(set);
+  if (!files.length) return;
+  const choices = files.length > 1 ? files.filter(file => file !== previous) : files;
+  previous = choices[Math.floor(Math.random() * choices.length)];
+  const child = spawn('/usr/bin/afplay', ['-v', String(volume), path.join(DIR, previous)], { stdio: 'ignore' });
+  current = child;
+  function finish() {
+    if (current !== child) return;
+    current = null;
+    if (pending.length) play(pending.shift());
+  }
+  child.once('close', finish);
+  child.once('error', finish);
+  return child;
 }
-
-function setMuted(value) { muted = !!value; }
+function stop() {
+  pending.length = 0;
+  if (current) current.kill();
+  current = null;
+}
+function setMuted(value) { muted = !!value; if (muted) stop(); }
 function isMuted() { return muted; }
 function setVolume(value) {
   const v = Number(value);
   volume = Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0.6;
+  if (volume === 0) stop();
   return volume;
 }
 function getVolume() { return volume; }

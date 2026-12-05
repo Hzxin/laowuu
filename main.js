@@ -20,6 +20,9 @@ let panelWindow = null;
 let bubbleWindow = null;
 let tray = null;
 let walkTimer = null;
+let quitting = false;
+let guestWindow = null;
+let homeX = null;
 let isDev = process.argv.includes('--dev');
 // --tab=<name> opens the panel straight onto a tab (inbox | calendar | jobsheet | voice | settings)
 const openTabArg = (process.argv.find((a) => a.startsWith('--tab=')) || '').slice(6);
@@ -51,7 +54,7 @@ function createPetWindow() {
   });
 
   petWindow.setAlwaysOnTop(true, 'floating', 1);
-  petWindow.loadFile(path.join(__dirname, 'src/pet.html'));
+  petWindow.loadFile(path.join(__dirname, 'src/pet.html'), { query: { coat: config.get('petCoat') || 'tabby' } });
 
   if (isDev) petWindow.webContents.openDevTools({ mode: 'detach' });
 
@@ -93,6 +96,7 @@ function createPanelWindow() {
   if (isDev) panelWindow.webContents.openDevTools({ mode: 'detach' });
 
   panelWindow.on('close', (e) => {
+    if (quitting) return;
     e.preventDefault();
     panelWindow.hide();
   });
@@ -143,13 +147,15 @@ function showBubble(text, duration = 6000) {
 }
 
 function walkPet(dx) {
-  if (!petWindow || petWindow.isDestroyed() || !dx) return;
+  if (!petWindow || petWindow.isDestroyed() || guestWindow || !Number.isFinite(dx) || !dx) return;
   const [x, y] = petWindow.getPosition();
   const display = screen.getDisplayNearestPoint({ x, y }).workArea;
-  const target = Math.max(
-    display.x + 8,
-    Math.min(Math.round(x + dx), display.x + display.width - PET_W - 8)
-  );
+  if (homeX === null) homeX = x;
+  const minX = Math.max(display.x + 8, homeX - 64);
+  const maxX = Math.min(display.x + display.width - PET_W - 8, homeX + 64);
+  let target = Math.max(minX, Math.min(maxX, Math.round(x + dx)));
+  if (Math.abs(target - x) < 12) target = Math.max(minX, Math.min(maxX, Math.round(x - dx)));
+  petWindow.webContents.send('pet:coat', { right: target > x });
   if (target === x) return;
 
   clearInterval(walkTimer);
@@ -168,7 +174,62 @@ function walkPet(dx) {
       clearInterval(walkTimer);
       walkTimer = null;
     }
-  }, 45);
+  }, 75);
+}
+
+async function switchCat() {
+  if (!petWindow || guestWindow) return;
+  clearInterval(walkTimer);
+  const host = petWindow;
+  const next = config.get('petCoat') === 'siamese' ? 'tabby' : 'siamese';
+  const [x, y] = host.getPosition();
+  const display = screen.getDisplayMatching(host.getBounds()).workArea;
+  const left = x - display.x, right = display.x + display.width - x - PET_W;
+  const fromRight = (next === 'siamese' ? right : left) >= PET_W ? next === 'siamese' : right > left;
+  const direction = fromRight ? 1 : -1;
+  const arrival = fromRight ? display.x + display.width : display.x - PET_W;
+  const meeting = x + direction * (PET_W - 14);
+  const guest = new BrowserWindow({ width: PET_W, height: PET_H, x: arrival, y,
+    transparent: true, frame: false, resizable: false, show: false, hasShadow: false,
+    focusable: false, skipTaskbar: true, alwaysOnTop: true, webPreferences: { sandbox: true } });
+  guestWindow = guest;
+  guest.setIgnoreMouseEvents(true);
+  guest.setAlwaysOnTop(true, 'floating', 2);
+  function finish() {
+    if (!host.isDestroyed()) {
+      host.setOpacity(1);
+      host.webContents.send('pet:coat', { coat: next, right: !fromRight });
+    }
+    config.set('petCoat', next);
+  }
+  try {
+    sound.play('meet');
+    if (await host.webContents.executeJavaScript("matchMedia('(prefers-reduced-motion: reduce)').matches")) {
+      finish(); return;
+    }
+    await guest.loadFile(path.join(__dirname, 'src/pet.html'), { query: { guest: '1', coat: next, right: fromRight ? '0' : '1' } });
+    if (host.isDestroyed() || guest.isDestroyed()) return;
+    host.webContents.send('pet:coat', { right: fromRight, meeting: true });
+    guest.showInactive();
+    const start = performance.now();
+    while (!host.isDestroyed() && !guest.isDestroyed()) {
+      const t = (performance.now() - start) / 1000;
+      const approach = Math.min(t / 1.0, 1), cross = Math.max(0, Math.min((t - 2.5) / 1.1, 1));
+      const ease = amount => amount * amount * (3 - 2 * amount);
+      const target = arrival + (meeting - arrival) * ease(approach) + (x - meeting) * ease(cross);
+      guest.setPosition(Math.round(target), y);
+      host.setOpacity(1 - ease(cross));
+      if (cross >= 1) break;
+      await new Promise(resolve => setTimeout(resolve, 33));
+    }
+    if (!guest.isDestroyed()) finish();
+  } catch {
+    if (!host.isDestroyed()) showBubble('Could not switch cats. Try again.', 3000);
+  } finally {
+    if (!guest.isDestroyed()) guest.destroy();
+    if (!host.isDestroyed()) host.setOpacity(1);
+    guestWindow = null;
+  }
 }
 
 // Ask the pet renderer to play a named action.
@@ -197,6 +258,8 @@ function buildPetMenu() {
     },
     { type: 'separator' },
     { label: 'Say hello', click: () => showBubble('Meow. What do you need?') },
+    { label: config.get('petCoat') === 'siamese' ? 'Switch to LaoWu' : 'Switch to Siamese', click: switchCat },
+    { label: 'Bristle', click: () => petAction('hiss') },
     { label: 'Take a walk', click: () => petAction('walk') },
     { label: 'Scratch', click: () => petAction('scratch') },
     { label: 'Nap', click: () => petAction('nap') },
@@ -207,7 +270,7 @@ function buildPetMenu() {
 }
 
 function createTray() {
-  const iconPath = path.join(__dirname, 'src/assets/laowuu.png');
+  const iconPath = path.join(__dirname, 'src/assets/pet-icon.png');
   try {
     tray = new Tray(iconPath);
   } catch (e) {
@@ -219,6 +282,8 @@ function createTray() {
     { label: 'Open Laowuu panel', click: () => togglePanel() },
     { label: 'Open today\'s jobsheet', click: () => openPanel('jobsheet') },
     { label: 'Say hello', click: () => showBubble('Meow. What do you need?') },
+    { label: 'Switch cat', click: switchCat },
+    { label: 'Bristle', click: () => petAction('hiss') },
     { label: 'Take a walk', click: () => {
       if (petWindow && !petWindow.isDestroyed()) petWindow.webContents.send('pet:play', 'walk');
     } },
@@ -288,12 +353,11 @@ function fx(type) {
 // Plays a clip from a sound set and fires the matching animation.
 function playFx(set) {
   sound.play(set);
-  // 'command' and 'done' both use the alert/perk animation.
-  fx(set === 'notification' ? 'notification' : 'command');
+  fx(set === 'commandLoud' ? 'command' : set);
 }
 
 function announce(n) {
-  playFx('notification');
+  playFx(n.kind === 'gmail' ? 'mail' : n.kind === 'task' && n.status === 'finished' ? 'done' : 'notification');
   showBubble(n.text, 8000);
   broadcast('notify:new', n);
 }
@@ -501,8 +565,6 @@ async function sendToWorkBuddy(text, source = 'manual') {
     await workbuddy.send(clean, { restoreFocus: config.get('restoreFocus') !== false });
     console.log(`[send] delivered to WorkBuddy (${source}, ${clean.length} chars)`);
     pushHistory({ text: clean, at: new Date().toISOString(), status: 'sent', source });
-    // Confirm the hand-off out loud, so you know it landed without looking.
-    playFx('done');
     showBubble(`Sent to WorkBuddy: "${clean.slice(0, 60)}${clean.length > 60 ? '…' : ''}"`, 6000);
     watchTaskCompletion(clean, sinceMs);
     return { ok: true, text: clean };
@@ -608,7 +670,8 @@ function startHotkeyWatcher() {
 // ---------- IPC ----------
 
 ipcMain.on('pet:drag', (_e, { dx, dy }) => {
-  if (!petWindow) return;
+  if (!petWindow || guestWindow) return;
+  clearInterval(walkTimer);
   const [x, y] = petWindow.getPosition();
   petWindow.setPosition(Math.round(x + dx), Math.round(y + dy));
 });
@@ -616,6 +679,7 @@ ipcMain.on('pet:drag', (_e, { dx, dy }) => {
 ipcMain.on('pet:save-position', () => {
   if (!petWindow) return;
   const [x, y] = petWindow.getPosition();
+  homeX = x;
   config.set('petPosition', { x, y });
 });
 
@@ -817,8 +881,10 @@ ipcMain.handle('workbuddy:send', (_e, text) => sendToWorkBuddy(text, 'manual'));
 ipcMain.on('workbuddy:open-privacy', (_e, name) => workbuddy.openPrivacyPane(name));
 
 ipcMain.handle('sound:test', (_e, set) => {
-  const allowed = ['command', 'commandLoud', 'notification', 'done'];
-  playFx(allowed.includes(set) ? set : 'notification');
+  const allowed = ['command', 'commandLoud', 'mail', 'notification', 'done', 'meet'];
+  if (!allowed.includes(set)) return { ok: false };
+  sound.play(set, true);
+  fx(set === 'commandLoud' ? 'command' : set);
   return { ok: true, available: sound.available() };
 });
 ipcMain.handle('sound:mute', (_e, muted) => {
@@ -888,6 +954,7 @@ app.on('activate', () => {
 });
 
 app.on('before-quit', () => {
+  quitting = true;
   clearInterval(walkTimer);
   walkTimer = null;
   clearInterval(pollTimer);

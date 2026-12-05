@@ -754,9 +754,9 @@ document.querySelectorAll('[data-clear-history]').forEach((btn) => {
 });
 
 // ---------- Sounds + notifications ----------
-$('testCommandSound').addEventListener('click', () => api.testSound('command'));
-$('testCommandLoudSound').addEventListener('click', () => api.testSound('commandLoud'));
-$('testNotifySound').addEventListener('click', () => api.testSound('notification'));
+document.querySelectorAll('[data-cue]').forEach(button => {
+  button.addEventListener('click', () => api.testSound(button.dataset.cue));
+});
 $('soundMuted').addEventListener('change', async () => {
   await api.setMuted($('soundMuted').checked);
 });

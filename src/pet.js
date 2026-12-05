@@ -1,10 +1,35 @@
 const pet = document.getElementById('pet');
 const badge = document.getElementById('badge');
 
+const query = new URLSearchParams(location.search);
+const preview = query.has('preview');
+const guest = query.has('guest');
+const bridge = window.laowuu || { walk() {}, say() {}, drag() {}, savePosition() {}, openPanel() {}, onBubbleText() {},
+  voiceStart() {}, voiceStop() {}, voiceCancel() {} };
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const portrait = document.querySelector('#portrait');
+const draw = createPetMotion(document.querySelector('#fur'));
+const poses = new Map();
+let coat = 'tabby';
+function setCoat(value) {
+  coat = value === 'siamese' ? value : 'tabby';
+  for (const pose of ['idle', 'curious', 'paw', 'blink', 'scratch', 'crouch']) {
+    const key = coat + '/' + pose;
+    if (poses.has(key)) continue;
+    const image = new Image();
+    image.src = 'assets/poses/' + key + '.webp';
+    poses.set(key, image);
+  }
+}
+setCoat(query.get('coat'));
+pet.classList.toggle('right', query.get('right') === '1');
+if (guest) pet.classList.add('hissing');
+
 let dragging = false;
 let moved = false;
 let lastX = 0;
 let lastY = 0;
+let downX = 0, downY = 0;
 let clickTimer = null;
 
 /* ---------- Hold to talk ---------- */
@@ -28,7 +53,7 @@ function startListening() {
   sessionOpen = true;
   spokeThisPress = true;
   pet.classList.add('listening');
-  window.laowuu.voiceStart();
+  bridge.voiceStart();
 }
 
 function stopListening() {
@@ -36,7 +61,7 @@ function stopListening() {
   sessionOpen = false;
   listening = false;
   pet.classList.remove('listening');
-  window.laowuu.voiceStop();
+  bridge.voiceStop();
 }
 
 function cancelListening() {
@@ -44,7 +69,7 @@ function cancelListening() {
   sessionOpen = false;
   listening = false;
   pet.classList.remove('listening');
-  window.laowuu.voiceCancel();
+  bridge.voiceCancel();
 }
 
 /* ---------- Dragging ---------- */
@@ -57,7 +82,7 @@ pet.addEventListener('mousedown', (e) => {
   spokeThisPress = false;
   lastX = e.screenX;
   lastY = e.screenY;
-  pet.classList.add('dragging');
+  downX = lastX; downY = lastY;
   clearTimeout(holdTimer);
   holdTimer = setTimeout(() => {
     // Still holding and not dragging → start listening.
@@ -74,12 +99,13 @@ window.addEventListener('mousemove', (e) => {
 
   if (listening) return; // holding still to talk; ignore jitter
 
-  if (!moved && Math.abs(dx) + Math.abs(dy) > DRAG_THRESHOLD) {
+  if (!moved && Math.hypot(e.screenX - downX, e.screenY - downY) >= DRAG_THRESHOLD) {
     moved = true;
     dragging = true;
+    pet.classList.add('dragging');
     clearTimeout(holdTimer);
   }
-  if (dragging) window.laowuu.drag(dx, dy);
+  if (dragging) bridge.drag(dx, dy);
 });
 
 window.addEventListener('mouseup', () => {
@@ -96,7 +122,7 @@ window.addEventListener('mouseup', () => {
   }
   if (dragging) {
     dragging = false;
-    window.laowuu.savePosition();
+    bridge.savePosition();
   }
 });
 
@@ -113,86 +139,96 @@ pet.addEventListener('click', () => {
   }
   clickTimer = setTimeout(() => {
     clickTimer = null;
-    if (!moved) window.laowuu.openPanel();
+    if (!moved) bridge.openPanel();
   }, 230);
 });
 
 pet.addEventListener('contextmenu', (e) => {
   e.preventDefault();
-  if (typeof window.laowuu.contextMenu === 'function') {
-    window.laowuu.contextMenu();
+  if (typeof bridge.contextMenu === 'function') {
+    bridge.contextMenu();
   } else {
-    window.laowuu.say('Rawr. Right-click is for losers. Use the panel.', 4000);
+    bridge.say('Rawr. Right-click is for losers. Use the panel.', 4000);
   }
 });
 
 /* ---------- Animations ---------- */
 
-function scratch(duration = 1400) {
-  if (dragging || listening || pet.classList.contains('scratching')) return;
-  pet.classList.add('scratching');
-  setTimeout(() => pet.classList.remove('scratching'), duration);
+let action = '';
+let actionTimer;
+function act(name, duration) {
+  if (dragging || listening || guest) return false;
+  clearTimeout(actionTimer);
+  if (action) pet.classList.remove(action);
+  action = name;
+  pet.classList.add(name);
+  actionTimer = setTimeout(() => { pet.classList.remove(name); action = ''; }, duration);
+  return true;
 }
-
+function scratch() { act('scratching', 1600); }
 function walk(dx = 64) {
-  if (dragging || listening || pet.classList.contains('walking')) return;
-  pet.classList.add('walking');
-  if (typeof window.laowuu.walk === 'function') window.laowuu.walk(dx);
-  setTimeout(() => pet.classList.remove('walking'), 1300);
+  if (reduced.matches || !act('walking', 900)) return;
+  pet.classList.toggle('right', dx > 0);
+  bridge.walk(dx);
 }
-
-function nap(duration = 9000) {
-  if (dragging || listening) return;
-  pet.classList.add('sleepy');
-  setTimeout(() => pet.classList.remove('sleepy'), duration);
+function nap() { act('sleepy', 5400); }
+function hiss() { act('hissing', 1600); }
+function react(type) {
+  if (type === 'done') act('done', 1000);
+  else if (type === 'command') act('perk', 650);
+  else act('alert', 1000);
 }
-
-// Small helper for previews and external triggers.
-window.laowuuPet = { walk, scratch, nap };
-
-/* ---------- Incoming actions (tray + right-click menu) ---------- */
-
-if (typeof window.laowuu.onPlay === 'function') {
-  window.laowuu.onPlay((action) => {
-    if (action === 'walk') walk(Math.random() < 0.5 ? -70 : 70);
-    if (action === 'scratch') scratch();
-    if (action === 'nap') nap();
-  });
+function perform(name) {
+  if (name === 'walk') walk(Math.random() < .5 ? -64 : 64);
+  else if (name === 'scratch') scratch();
+  else if (name === 'nap') nap();
+  else if (name === 'hiss') hiss();
 }
+window.laowuuPet = { walk, scratch, nap, hiss, perk: () => react('command'), alertShake: () => react('notification') };
+bridge.onPlay?.(perform);
+bridge.onFx?.(event => react(event.type));
+bridge.onBubbleText(() => {});
+bridge.onCoat?.(event => {
+  if (event.coat) setCoat(event.coat);
+  if (typeof event.right === 'boolean') pet.classList.toggle('right', event.right);
+  if (event.meeting) act('hissing', 2600);
+});
+if (preview) window.addEventListener('message', event => {
+  if (event.source !== parent) return;
+  if (event.data === 'switch') setCoat(coat === 'tabby' ? 'siamese' : 'tabby');
+  else if (event.data === 'left' || event.data === 'right') walk(event.data === 'left' ? -64 : 64);
+  else if (event.data === 'done') react('done');
+  else perform(event.data);
+});
 
-window.laowuu.onBubbleText(() => {}); // keeps the channel warm
-
-/* ---------- Sound + animation triggers (main process) ---------- */
-
-function perk() {
-  if (dragging || listening) return;
-  pet.classList.remove('perk');
-  void pet.offsetWidth; // restart the animation
-  pet.classList.add('perk');
-  setTimeout(() => pet.classList.remove('perk'), 900);
+// Localized motion leaves the muzzle and the four points of contact intact.
+let blink = performance.now() + 2700;
+function frame() {
+  if (document.hidden) return;
+  const time = performance.now();
+  const is = name => pet.classList.contains(name);
+  if (time > blink + 160) blink = time + 2800 + Math.random() * 3200;
+  let pose = 'idle';
+  if (is('scratching')) pose = 'scratch';
+  else if (is('sleepy')) pose = 'crouch';
+  else if (is('done')) pose = 'paw';
+  else if (is('swallowing') || (!reduced.matches && time >= blink)) pose = 'blink';
+  else if (is('listening') || is('hungry') || is('alert') || is('perk')) pose = 'curious';
+  const image = poses.get(coat + '/' + pose);
+  if (!image.complete || !image.naturalWidth) return;
+  if (portrait.src !== image.src) portrait.src = image.src;
+  const gait = !reduced.matches && is('walking');
+  const arch = gait || is('hissing') || is('alert');
+  draw(image, [time * .017, Number(gait), Number(arch), Number(!reduced.matches && is('scratching')),
+    reduced.matches ? 0 : Math.sin(time * .002)]);
 }
-
-function alertShake() {
-  if (dragging || listening) return;
-  pet.classList.remove('alert');
-  void pet.offsetWidth;
-  pet.classList.add('alert');
-  setTimeout(() => pet.classList.remove('alert'), 1200);
-}
-
-window.laowuuPet = { ...(window.laowuuPet || {}), perk, alertShake };
-
-if (typeof window.laowuu.onFx === 'function') {
-  window.laowuu.onFx((fx) => {
-    if (fx.type === 'command') perk();
-    else if (fx.type === 'notification') alertShake();
-  });
-}
+setInterval(frame, 1000 / 24);
+frame();
 
 /* ---------- Voice session state from main ---------- */
 
-if (typeof window.laowuu.onVoiceState === 'function') {
-  window.laowuu.onVoiceState((state) => {
+if (typeof bridge.onVoiceState === 'function') {
+  bridge.onVoiceState((state) => {
     // Main ended the session (error, timeout or cancel) while we still held.
     // Drop the visual state, but keep sessionOpen so the release is still
     // delivered and the helper is not left running.
@@ -214,33 +250,17 @@ window.setBadge = (count) => {
   }
 };
 
-// Occasionally look sleepy.
-setInterval(() => {
-  if (Math.random() < 0.25) {
-    pet.classList.add('sleepy');
-    setTimeout(() => pet.classList.remove('sleepy'), 4500);
-  }
-}, 22000);
-
-// Occasionally take a few steps in either direction.
-function scheduleWalk() {
+function scheduleIdle() {
+  if (guest || preview) return;
   setTimeout(() => {
-    if (!dragging && !document.hidden) {
-      walk(Math.random() < 0.5 ? -64 : 64);
+    if (!reduced.matches && !action && !pressing && !document.hidden && !pet.matches(':hover')) {
+      const choices = ['walk', 'walk', 'scratch', 'nap', 'hiss'];
+      perform(choices[Math.floor(Math.random() * choices.length)]);
     }
-    scheduleWalk();
-  }, 18000 + Math.random() * 18000);
+    scheduleIdle();
+  }, 22000 + Math.random() * 18000);
 }
-scheduleWalk();
-
-// Occasionally scratch the floor.
-function scheduleScratch() {
-  setTimeout(() => {
-    if (!dragging && !document.hidden) scratch(1400);
-    scheduleScratch();
-  }, 60000 + Math.random() * 40000);
-}
-scheduleScratch();
+scheduleIdle();
 
 /* ---------- Feed the cat: drop files to swallow them ---------- */
 
@@ -250,8 +270,8 @@ function droppedPaths(e) {
   const files = Array.from((e.dataTransfer && e.dataTransfer.files) || []);
   return files
     .map((file) => {
-      if (window.laowuu && typeof window.laowuu.pathForFile === 'function') {
-        const resolved = window.laowuu.pathForFile(file);
+      if (window.laowuu && typeof bridge.pathForFile === 'function') {
+        const resolved = bridge.pathForFile(file);
         if (resolved) return resolved;
       }
       return file.path || '';
@@ -288,7 +308,7 @@ pet.addEventListener('drop', async (e) => {
 
   const paths = droppedPaths(e);
   if (!paths.length) {
-    window.laowuu.say('Nothing edible there.', 3000);
+    bridge.say('Nothing edible there.', 3000);
     return;
   }
 
@@ -296,8 +316,8 @@ pet.addEventListener('drop', async (e) => {
   setTimeout(() => pet.classList.remove('swallowing'), 1000);
 
   try {
-    await window.laowuu.swallowFiles(paths);
+    await bridge.swallowFiles(paths);
   } catch (err) {
-    window.laowuu.say('Could not swallow that: ' + err.message, 5000);
+    bridge.say('Could not swallow that: ' + err.message, 5000);
   }
 });
