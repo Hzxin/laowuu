@@ -90,15 +90,17 @@ every minute or two.
 
 ## The panel
 
-| Tab | What it holds |
-|-----|---------------|
-| **Inbox** | unread Gmail |
-| **Calendar** | month grid, day panel, agenda, and a **+ New event** form that writes to your local file |
-| **Jobsheet** | today's work log |
-| **GitHub** | recent commits and PRs |
-| **Send** | type a task for WorkBuddy instead of speaking it |
-| **Voice** | hotkey, permission status, sound controls, notifications |
-| **Settings** | Google credentials, refresh interval, local calendar path |
+![WorkBuddy panel showing sample inbox messages and the Cat menu](assets/previews/workbench-panel.png)
+
+| Section | Actions |
+|---------|---------|
+| **Inbox** | Read unread Gmail and open a message. |
+| **Calendar** | Browse the month or agenda and add local events. |
+| **Work log** | Edit the daily jobsheet or switch to GitHub activity. |
+| **Tasks** | Send a task to WorkBuddy, review dictated drafts, and see recent commands. |
+| **Settings** | Manage connections, preferences, voice, hotkeys, and sounds. |
+
+Right-click the floating cat or choose **Cat menu** in the panel to switch cats, change direction, play, or quit. Right-click a text field for editing commands.
 
 Open the panel straight onto a tab from a terminal:
 

@@ -81,7 +81,7 @@ function cancelListening() {
 /* ---------- Dragging ---------- */
 
 pet.addEventListener('mousedown', (e) => {
-  if (e.button !== 0) return;
+  if (e.button !== 0 || e.ctrlKey) return;
   pressing = true;
   dragging = false;
   moved = false;
@@ -134,7 +134,8 @@ window.addEventListener('mouseup', () => {
 
 /* ---------- Clicks: single = panel, double = scratch ---------- */
 
-pet.addEventListener('click', () => {
+pet.addEventListener('click', (e) => {
+  if (e.button !== 0 || e.ctrlKey) return;
   // A press that turned into hold-to-talk or a drag is not a click.
   if (moved || spokeThisPress) return;
   if (clickTimer) {
@@ -147,15 +148,6 @@ pet.addEventListener('click', () => {
     clickTimer = null;
     if (!moved) bridge.openPanel();
   }, 230);
-});
-
-pet.addEventListener('contextmenu', (e) => {
-  e.preventDefault();
-  if (typeof bridge.contextMenu === 'function') {
-    bridge.contextMenu();
-  } else {
-    bridge.say('Rawr. Right-click is for losers. Use the panel.', 4000);
-  }
 });
 
 /* ---------- Animations ---------- */

@@ -7,7 +7,7 @@ contextBridge.exposeInMainWorld('laowuu', {
   openPanel: () => ipcRenderer.send('pet:open-panel'),
   say: (text, duration) => ipcRenderer.send('pet:say', { text, duration }),
   walk: (dx) => ipcRenderer.send('pet:walk', dx),
-  contextMenu: () => ipcRenderer.send('pet:context-menu'),
+  showCatMenu: (x, y) => ipcRenderer.send('panel:cat-menu', x, y),
   onPlay: (cb) => ipcRenderer.on('pet:play', (_e, action) => cb(action)),
   onFx: (cb) => ipcRenderer.on('pet:fx', (_e, fx) => cb(fx)),
 

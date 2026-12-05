@@ -23,30 +23,50 @@ function escapeHtml(s) {
 }
 
 // ---------- Tabs ----------
+let activeTab = 'inbox';
 function activateTab(name) {
-  const target = document.querySelector(`.tab[data-tab="${name}"]`);
-  if (!target) return;
-  document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t === target));
-  document.querySelectorAll('.view').forEach((v) => v.classList.toggle('active', v.id === `view-${name}`));
-  if (name === 'voice') { refreshPermissions(); renderHistory(); }
-  if (name === 'send') renderHistory();
-  if (name === 'calendar') refreshCalendar();
-  if (name === 'jobsheet') refreshJobsheet();
-  if (name === 'github') refreshGithub();
+  const view = $('view-' + name);
+  if (!view) return;
+  activeTab = name;
+  const group = name === 'github' ? 'jobsheet' : name === 'voice' ? 'settings' : name;
+  for (const button of document.querySelectorAll('[data-tab], .subnav [data-go]')) {
+    const selected = button.dataset.tab === group || button.dataset.go === name;
+    button.classList.toggle('active', selected);
+    if (selected) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
+  }
+  $('workPages').classList.toggle('hidden', group !== 'jobsheet');
+  $('settingsPages').classList.toggle('hidden', group !== 'settings');
+  document.querySelectorAll('.view').forEach(item => item.classList.toggle('active', item === view));
+  document.querySelector('main').scrollTop = 0;
+  refreshActiveView();
 }
 
-document.querySelectorAll('.tab').forEach((tab) => {
-  tab.addEventListener('click', () => activateTab(tab.dataset.tab));
+function refreshActiveView() {
+  if (activeTab === 'inbox') refreshInbox();
+  if (activeTab === 'calendar') refreshCalendar();
+  if (activeTab === 'jobsheet') refreshJobsheet();
+  if (activeTab === 'github') refreshGithub();
+  if (activeTab === 'voice') refreshPermissions();
+  if (activeTab === 'send') renderHistory();
+}
+
+document.addEventListener('click', event => {
+  const button = event.target.closest('[data-tab], [data-go]');
+  if (button) activateTab(button.dataset.tab || button.dataset.go);
 });
-
-api.onOpenTab((name) => activateTab(name));
-
-$('minBtn').addEventListener('click', () => api.minimize());
+api.onOpenTab(activateTab);
+$('catMenu').addEventListener('click', () => {
+  const rect = $('catMenu').getBoundingClientRect();
+  api.showCatMenu(rect.left, rect.bottom);
+});
 $('closeBtn').addEventListener('click', () => api.closePanel());
 
 // ---------- Config ----------
 async function loadConfig() {
   cfg = await api.getConfig();
+  $('panelDate').textContent = new Date().toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  $('catMenu').querySelector('img').src = 'assets/poses/' + (cfg.petCoat === 'siamese' ? 'siamese' : 'tabby') + '/idle.webp';
   $('clientId').value = cfg.googleClientId || '';
   $('clientSecret').value = cfg.googleClientSecret || '';
   $('refreshMinutes').value = cfg.refreshMinutes || 10;
@@ -122,7 +142,7 @@ async function updateAuthStatus() {
   const pill = $('googleStatus');
   pill.textContent = connected ? 'Connected' : 'Not connected';
   pill.classList.toggle('on', connected);
-  $('inboxStatus').textContent = connected ? 'Connected via Gmail API' : 'Not connected';
+  $('disconnectGoogle').classList.toggle('hidden', !connected);
 }
 
 $('connectGoogle').addEventListener('click', async () => {
@@ -160,18 +180,19 @@ async function refreshInbox() {
     const res = await api.getUnread(10);
     if (res.error) {
       $('inboxStatus').textContent = res.error;
-      renderInbox([]);
+      $('inboxList').innerHTML = '<div class="empty"><button class="btn" data-go="settings">Open connection settings</button></div>';
       return;
     }
     if (!res.connected) {
       $('inboxStatus').textContent = res.error || 'Not connected';
-      renderInbox([]);
+      $('inboxList').innerHTML = '<div class="empty"><button class="btn primary" data-go="settings">Connect Gmail</button></div>';
       return;
     }
     $('inboxStatus').textContent = `${res.messages.length} unread message${res.messages.length === 1 ? '' : 's'}`;
     renderInbox(res.messages);
   } catch (e) {
     $('inboxStatus').textContent = e.message;
+    $('inboxList').replaceChildren();
   } finally {
     $('refreshInbox').disabled = false;
   }
@@ -180,18 +201,18 @@ async function refreshInbox() {
 function renderInbox(messages) {
   const list = $('inboxList');
   if (!messages.length) {
-    list.innerHTML = '<div class="empty">No unread mail. Laowuu is impressed.</div>';
+    list.innerHTML = '<div class="empty">You’re all caught up.</div>';
     return;
   }
   list.innerHTML = messages.map((m) => `
-    <div class="item" data-url="${escapeHtml(m.url)}">
+    <button class="item" data-url="${escapeHtml(m.url)}">
       <div class="item-head">
         <span class="item-title">${escapeHtml(m.subject)}</span>
         <span class="item-meta">${escapeHtml(fmtDate(m.date))}</span>
       </div>
       <div class="item-from">${escapeHtml(m.from)}</div>
       <div class="item-snippet">${escapeHtml(m.snippet)}</div>
-    </div>`).join('');
+    </button>`).join('');
   list.querySelectorAll('.item').forEach((el) => {
     el.addEventListener('click', () => { if (el.dataset.url) api.openExternal(el.dataset.url); });
   });
@@ -294,7 +315,7 @@ function renderGrid(map) {
   const start = gridStart(calState.month);
   const todayKey = dayKey(new Date());
   const lastDay = new Date(calState.month.getFullYear(), calState.month.getMonth() + 1, 0).getDate();
-  const weeks = Math.ceil((start.getDay() + lastDay) / 7);
+  const weeks = Math.ceil((monthStart(calState.month).getDay() + lastDay) / 7);
   const cells = [];
   for (let i = 0; i < weeks * 7; i++) {
     const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
@@ -305,11 +326,11 @@ function renderGrid(map) {
     if (key === todayKey) classes.push('today');
     if (key === calState.selected) classes.push('selected');
     cells.push(`
-      <div class="${classes.join(' ')}" data-day="${key}">
+      <button type="button" class="${classes.join(' ')}" data-day="${key}" aria-label="${key}" aria-pressed="${key === calState.selected}">
         <div class="cal-daynum">${d.getDate()}</div>
         ${evs.slice(0, 2).map(chipHtml).join('')}
         ${evs.length > 2 ? `<div class="cal-more">+${evs.length - 2} more</div>` : ''}
-      </div>`);
+      </button>`);
   }
   $('calGrid').innerHTML = cells.join('');
   $('calGrid').querySelectorAll('.cal-day').forEach((el) => {
@@ -326,14 +347,14 @@ function renderDay(map) {
     : 'Nothing scheduled.';
   $('dayList').innerHTML = evs.length
     ? evs.map(eventItemHtml).join('')
-    : '<div class="empty">A free day. Laowuu approves.</div>';
+    : '';
   bindEventItems($('dayList'));
 }
 
 function renderAgenda(map) {
   const keys = [...map.keys()].filter(inMonth).sort();
   if (!keys.length) {
-    $('calendarList').innerHTML = '<div class="empty">Nothing this month. Enjoy the silence.</div>';
+    $('calendarList').innerHTML = '<div class="empty">No events this month.</div>';
     return;
   }
   $('calendarList').innerHTML = keys.map((k) => {
@@ -457,19 +478,19 @@ function ghItemHtml(item) {
   const role = item.type === 'pr' ? ` · ${escapeHtml(item.role)}` : '';
   const state = item.type === 'pr' && item.state ? ` · ${escapeHtml(item.state)}` : '';
   return `
-    <div class="item" data-url="${escapeHtml(item.url)}">
+    <button class="item" data-url="${escapeHtml(item.url)}">
       <div class="item-head">
         <span class="item-title">${tag}${escapeHtml(item.title)}</span>
         <span class="item-meta">${escapeHtml(fmtTime(item.at))}</span>
       </div>
       <div class="item-from">${escapeHtml(item.repo)}${role}${state}</div>
-    </div>`;
+    </button>`;
 }
 
 function renderGithub(data) {
   const feed = $('ghFeed');
   if (!data.groups || !data.groups.length) {
-    feed.innerHTML = `<div class="empty">No commits or pull requests in this window. Quiet on GitHub.</div>`;
+    feed.innerHTML = `<div class="empty">No activity in this period.</div>`;
     return;
   }
   feed.innerHTML = data.groups.map((g) => {
@@ -488,9 +509,10 @@ async function refreshGithub() {
   pill.classList.toggle('on', status.connected);
   $('ghStatus').textContent = status.connected ? `Connected as ${status.login}` : 'Not connected';
   $('ghConnectCard').classList.toggle('hidden', status.connected);
+  $('disconnectGithub').classList.toggle('hidden', !status.connected);
 
   if (!status.connected) {
-    $('ghFeed').innerHTML = '<div class="empty">Add a GitHub token above to see your commits and pull requests.</div>';
+    $('ghFeed').innerHTML = '';
     return;
   }
 
@@ -557,8 +579,8 @@ function shiftDay(key, delta) {
 function jobRowHtml(row, index) {
   return `
     <div class="job-row" data-index="${index}">
-      <input class="job-desc" type="text" value="${escapeHtml(row.job)}" data-field="job">
-      <input class="job-hours" type="number" step="0.25" min="0" max="24" value="${Number(row.hours) || 0}" data-field="hours">
+      <input class="job-desc" aria-label="Job description" type="text" value="${escapeHtml(row.job)}" data-field="job">
+      <input class="job-hours" aria-label="Hours" type="number" step="0.25" min="0" max="24" value="${Number(row.hours) || 0}" data-field="hours">
       <button class="del-btn" data-del-job="${index}" title="Remove this row">Remove</button>
     </div>`;
 }
@@ -578,7 +600,7 @@ function renderJobsheet() {
   $('jobTotal').textContent = fmtHours(sheet.total);
   $('jobsheetStatus').textContent = rows.length
     ? `${rows.length} job${rows.length === 1 ? '' : 's'} · ${fmtHours(sheet.total)} logged${sheet.exists ? '' : ' (new file)'}`
-    : 'No jobsheet yet for this day — the CSV is created on your first entry.';
+    : '0 hours logged';
 
   // Inline edits save on blur / Enter.
   $('jobList').querySelectorAll('.job-row').forEach((rowEl) => {
@@ -729,7 +751,7 @@ $('manualPrompt').addEventListener('keydown', (e) => {
 async function renderHistory() {
   const items = await api.voiceHistory();
   const markup = !items.length
-    ? '<div class="empty">Nothing yet. Hold the cat and say something.</div>'
+    ? '<div class="empty">No recent tasks.</div>'
     : items.map((h) => `
     <div class="item static">
       <div class="item-head">
@@ -784,7 +806,8 @@ $('checkNow').addEventListener('click', async () => {
 // A captured command waiting for review (auto-send is off).
 api.onVoiceReview(({ text }) => {
   $('manualPrompt').value = text;
-  document.querySelector('[data-tab="voice"]').click();
+  activateTab('send');
+  $('manualPrompt').focus();
   $('sendStatus').textContent = 'Review, then press Send';
   renderHistory();
 });
@@ -792,22 +815,5 @@ api.onVoiceReview(({ text }) => {
 api.onVoiceState(() => { renderHistory(); });
 
 // ---------- Boot ----------
-api.onRefresh(() => {
-  loadConfig().then(() => {
-    refreshInbox();
-    refreshCalendar();
-    refreshJobsheet();
-    refreshGithub();
-    refreshPermissions();
-    renderHistory();
-  });
-});
-
-loadConfig().then(() => {
-  refreshInbox();
-  refreshCalendar();
-  refreshJobsheet();
-  refreshGithub();
-  refreshPermissions();
-  renderHistory();
-});
+api.onRefresh(() => loadConfig().then(refreshActiveView));
+loadConfig().then(refreshActiveView);

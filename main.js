@@ -54,6 +54,10 @@ function createPetWindow() {
   });
 
   petWindow.setAlwaysOnTop(true, 'floating', 1);
+  petWindow.webContents.on('context-menu', (event, point) => {
+    event.preventDefault();
+    showCatMenu(petWindow, point.x, point.y);
+  });
   petWindow.loadFile(path.join(__dirname, 'src/pet.html'), { query: { coat: config.get('petCoat') || 'tabby', right: config.get('petRestFacingRight') ? '1' : '0' } });
 
   if (isDev) petWindow.webContents.openDevTools({ mode: 'detach' });
@@ -73,13 +77,13 @@ function createPetWindow() {
 function createPanelWindow() {
   if (panelWindow) return;
   panelWindow = new BrowserWindow({
-    width: 560,
-    height: 680,
+    width: 720,
+    height: 650,
     minWidth: 420,
     minHeight: 460,
     transparent: false,
     frame: false,
-    backgroundColor: '#1c1917',
+    backgroundColor: '#f9f5ee',
     resizable: true,
     alwaysOnTop: true,
     skipTaskbar: false,
@@ -90,6 +94,19 @@ function createPanelWindow() {
     },
   });
   panelWindow.setAlwaysOnTop(true, 'floating', 2);
+  panelWindow.webContents.on('context-menu', (event, point) => {
+    event.preventDefault();
+    if (point.isEditable || point.selectionText) {
+      const flags = point.editFlags;
+      const roles = point.isEditable ? ['cut', 'copy', 'paste', 'selectAll'] : ['copy'];
+      const menu = Menu.buildFromTemplate(roles.map(role => ({
+        role, enabled: flags['can' + role[0].toUpperCase() + role.slice(1)],
+      })));
+      menu.popup({ window: panelWindow, x: point.x, y: point.y });
+    } else {
+      showCatMenu(panelWindow, point.x, point.y);
+    }
+  });
   panelWindow.loadFile(path.join(__dirname, 'src/panel.html'));
   panelWindow.hide();
 
@@ -249,10 +266,9 @@ function turnAround() {
 
 function buildPetMenu() {
   return Menu.buildFromTemplate([
-    { label: 'Laowuu can…', enabled: false },
-    { type: 'separator' },
-    { label: 'Open panel', click: () => togglePanel() },
-    { label: 'Open today\'s jobsheet', click: () => openPanel('jobsheet') },
+    { label: 'Open panel', click: () => openPanel() },
+    { label: 'Send a task…', click: () => openPanel('send') },
+    { label: "Today's jobsheet", click: () => openPanel('jobsheet') },
     {
       label: 'Check mail & calendar now',
       click: async () => {
@@ -266,17 +282,24 @@ function buildPetMenu() {
       },
     },
     { type: 'separator' },
-    { label: 'Say hello', click: () => showBubble('Meow. What do you need?') },
     { label: config.get('petCoat') === 'siamese' ? 'Switch to LaoWu' : 'Switch to Siamese', click: switchCat },
     { label: config.get('petRestFacingRight') ? 'Face left' : 'Face right', click: turnAround },
-    { label: 'Bristle', click: () => petAction('hiss') },
-    { label: 'Take a walk', click: () => petAction('walk') },
-    { label: 'Scratch', click: () => petAction('scratch') },
-    { label: 'Nap', click: () => petAction('nap') },
+    { label: 'Play', submenu: [
+      { label: 'Say hello', click: () => showBubble('Meow. What do you need?') },
+      { label: 'Bristle', click: () => petAction('hiss') },
+      { label: 'Take a walk', click: () => petAction('walk') },
+      { label: 'Scratch', click: () => petAction('scratch') },
+      { label: 'Nap', click: () => petAction('nap') },
+    ] },
     { type: 'separator' },
-    { label: 'Send a task to WorkBuddy…', click: () => openPanel('send') },
     { label: 'Quit Laowuu', click: () => app.quit() },
   ]);
+}
+
+function showCatMenu(owner, x, y) {
+  if (!owner || owner.isDestroyed()) return;
+  owner.focus();
+  buildPetMenu().popup({ window: owner, x: Math.round(x), y: Math.round(y) });
 }
 
 function createTray() {
@@ -318,10 +341,11 @@ function togglePanel() {
   const [px, py] = petWindow.getPosition();
   const display = screen.getDisplayNearestPoint({ x: px, y: py }).workArea;
   let x = px + PET_W + 12;
-  if (x + 560 > display.x + display.width) x = px - 560 - 12;
+  const [width, height] = panelWindow.getSize();
+  if (x + width > display.x + display.width) x = px - width - 12;
   x = Math.max(display.x + 8, x);
   let y = py - 80;
-  y = Math.max(display.y + 8, Math.min(y, display.y + display.height - 680 - 8));
+  y = Math.max(display.y + 8, Math.min(y, display.y + display.height - height - 8));
   panelWindow.setPosition(Math.round(x), Math.round(y));
   panelWindow.show();
   panelWindow.focus();
@@ -697,9 +721,10 @@ ipcMain.on('pet:save-position', () => {
 ipcMain.on('pet:open-panel', () => togglePanel());
 ipcMain.on('pet:say', (_e, { text, duration }) => showBubble(text, duration));
 ipcMain.on('pet:walk', (_e, dx) => walkPet(Number(dx) || 0));
-ipcMain.on('pet:context-menu', () => {
-  if (!petWindow || petWindow.isDestroyed()) return;
-  buildPetMenu().popup({ window: petWindow });
+ipcMain.on('panel:cat-menu', (event, x, y) => {
+  if (event.sender === panelWindow?.webContents && Number.isFinite(x) && Number.isFinite(y)) {
+    showCatMenu(panelWindow, x, y);
+  }
 });
 
 // Feed the cat: dropped files are moved to the macOS Trash (recoverable).

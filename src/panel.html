@@ -2,44 +2,46 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>Laowuu Control</title>
+  <title>LaoWuuu</title>
   <link rel="stylesheet" href="panel.css">
 </head>
 <body>
   <header class="titlebar">
-    <img class="avatar" src="assets/poses/tabby/idle.webp" alt="">
-    <div class="title-text">
-      <strong>Laowuu</strong>
-      <span>grumpy assistant, at your service</span>
-    </div>
-    <div class="window-actions">
-      <button id="minBtn" title="Hide">&#9644;</button>
-      <button id="closeBtn" title="Hide panel">&#10005;</button>
-    </div>
+    <strong>LaoWuuu</strong>
+    <time id="panelDate"></time>
+    <button class="hide-panel" id="closeBtn" aria-label="Hide panel" title="Hide panel">×</button>
   </header>
-
-  <nav class="tabs">
-    <button class="tab active" data-tab="inbox">Inbox</button>
-    <button class="tab" data-tab="calendar">Calendar</button>
-    <button class="tab" data-tab="jobsheet">Jobsheet</button>
-    <button class="tab" data-tab="github">GitHub</button>
-    <button class="tab" data-tab="send">Send</button>
-    <button class="tab" data-tab="voice">Voice</button>
-    <button class="tab" data-tab="settings">Settings</button>
-  </nav>
-
+  <aside class="sidebar">
+    <nav class="tabs" aria-label="Workspace">
+      <button class="tab active" data-tab="inbox" aria-current="page"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18v14H3z M3 6l9 7 9-7"/></svg>Inbox</button>
+      <button class="tab" data-tab="calendar"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18v15H3z M7 3v6 M17 3v6 M3 11h18"/></svg>Calendar</button>
+      <button class="tab" data-tab="jobsheet"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16v13H4z M9 7V4h6v3 M4 12q8 4 16 0"/></svg>Work log</button>
+      <button class="tab" data-tab="send"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l17 8-17 8 3-8z M7 12h9"/></svg>Tasks</button>
+      <button class="tab utility" data-tab="settings"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h6m4 0h8 M3 16h10m4 0h4 M9 5v6h4V5z M13 13v6h4v-6z"/></svg>Settings</button>
+    </nav>
+    <button id="catMenu" aria-haspopup="menu">
+      <img src="assets/poses/tabby/idle.webp" alt="">
+      <span>Cat menu ▾</span>
+    </button>
+  </aside>
   <main>
+    <nav id="workPages" class="subnav hidden" aria-label="Work log">
+      <button data-go="jobsheet">Jobsheet</button><button data-go="github">GitHub activity</button>
+    </nav>
+    <nav id="settingsPages" class="subnav hidden" aria-label="Settings">
+      <button data-go="settings">Connections &amp; preferences</button><button data-go="voice">Voice &amp; sound</button>
+    </nav>
     <!-- INBOX -->
     <section class="view active" id="view-inbox">
       <div class="toolbar">
         <div>
-          <h2>Unread mail</h2>
+          <h2>Inbox</h2>
           <p class="sub" id="inboxStatus">Not connected</p>
         </div>
         <button class="btn primary" id="refreshInbox">Refresh</button>
       </div>
       <div id="inboxList" class="list">
-        <div class="empty">Connect your Google account in Settings to let Laowuu read your Gmail.</div>
+        <div class="empty">Checking your inbox…</div>
       </div>
     </section>
 
@@ -86,20 +88,20 @@
         </div>
 
         <form id="addEventForm" class="card add-form hidden">
-          <div class="form-row"><label>Title</label><input id="evTitle" type="text" placeholder="Meeting with Laowuu" required></div>
+          <div class="form-row"><label for="evTitle">Title</label><input id="evTitle" type="text" placeholder="Meeting with Laowuu" required></div>
           <div class="form-row">
-            <label>Time</label>
+            <label for="evTime">Time</label>
             <div class="time-pair">
               <input id="evTime" type="time" value="09:30">
               <span class="dots">to</span>
-              <input id="evEndTime" type="time" value="10:00">
+              <input id="evEndTime" aria-label="End time" type="time" value="10:00">
             </div>
           </div>
           <label class="check"><input type="checkbox" id="evAllDay"> All day</label>
-          <div class="form-row"><label>Location</label><input id="evLocation" type="text" placeholder="Desktop"></div>
-          <div class="form-row column"><label>Notes</label><textarea id="evNotes" rows="2" placeholder="Bring treats."></textarea></div>
+          <div class="form-row"><label for="evLocation">Location</label><input id="evLocation" type="text" placeholder="Desktop"></div>
+          <div class="form-row column"><label for="evNotes">Notes</label><textarea id="evNotes" rows="2" placeholder="Bring treats."></textarea></div>
           <div class="cmd-actions">
-            <button type="submit" class="btn primary" id="saveEvent">Save to calendar.json</button>
+            <button type="submit" class="btn primary" id="saveEvent">Save event</button>
             <button type="button" class="btn ghost" id="cancelEvent">Cancel</button>
           </div>
         </form>
@@ -107,11 +109,10 @@
         <div id="dayList" class="list"></div>
       </div>
 
-      <div class="hint">
-        Want your own calendar? Add events to
+      <details class="file-details"><summary>Calendar file</summary>
         <code id="localCalPath">~/.laowuu/calendar.json</code>
         <button class="link" id="openCalFile">Open file</button>
-      </div>
+      </details>
     </section>
 
     <!-- JOBSHEET -->
@@ -132,15 +133,15 @@
 
       <form id="addJobForm" class="card add-form job-form">
         <div class="form-row">
-          <label>Job</label>
+          <label for="jobDesc">Job</label>
           <input id="jobDesc" type="text" placeholder="What did you work on?" required>
         </div>
         <div class="form-row">
-          <label>Hours</label>
+          <label for="jobHours">Hours</label>
           <input id="jobHours" type="number" step="0.25" min="0" max="24" value="1" required>
         </div>
         <div class="cmd-actions">
-          <button type="submit" class="btn primary" id="saveJob">Add to jobsheet</button>
+          <button type="submit" class="btn primary" id="saveJob">Add entry</button>
           <span class="sub" id="jobSaveStatus"></span>
         </div>
       </form>
@@ -157,14 +158,10 @@
         <strong id="jobTotal">0h</strong>
       </div>
 
-      <div class="hint">
-        Stored as one CSV per day in
-        <code id="jobsheetPath">~/.laowuu/jobsheet/YYYY-MM-DD.csv</code>
+      <details class="file-details"><summary>Jobsheet file</summary>
+        <code id="jobsheetPath"></code>
         <button class="link" id="revealJobsheet">Show in Finder</button>
-        <br>
-        Columns are <code>job,hours</code>. Edit the file by hand or ask WorkBuddy — the
-        <code>laowuu-jobsheet</code> skill knows the format and location.
-      </div>
+      </details>
     </section>
 
     <!-- GITHUB -->
@@ -192,23 +189,20 @@
           <code>repo</code> and <code>read:user</code> scopes, then paste it here.
         </p>
         <div class="form-row">
-          <label>Token</label>
+          <label for="ghToken">Token</label>
           <input id="ghToken" type="password" placeholder="ghp_... or github_pat_...">
         </div>
         <div class="settings-actions">
           <button class="btn primary" id="connectGithub">Save &amp; connect</button>
-          <button class="btn ghost" id="disconnectGithub">Disconnect</button>
           <span id="ghPill" class="pill">Not connected</span>
         </div>
         <button class="link" id="ghTokenLink">Create a token on GitHub</button>
       </div>
 
       <div id="ghFeed" class="list"></div>
+      <button class="link hidden" id="disconnectGithub">Disconnect GitHub</button>
 
-      <div class="hint">
-        Showing commits you authored and pull requests you opened or reviewed, on the default
-        branch of repos the token can see. Private repos need the <code>repo</code> scope.
-      </div>
+
     </section>
 
     <!-- VOICE -->
@@ -216,20 +210,20 @@
       <div class="toolbar">
         <div>
           <h2>Send a task</h2>
-          <p class="sub">Type a quick task and send it straight to WorkBuddy.</p>
+
         </div>
       </div>
 
       <div class="card">
-        <h3>Quick task</h3>
+
         <div class="form-row column">
-          <textarea id="manualPrompt" rows="4" placeholder="Type a task here…"></textarea>
+          <textarea aria-label="Task for WorkBuddy" id="manualPrompt" rows="4" placeholder="What should WorkBuddy do?"></textarea>
         </div>
         <div class="cmd-actions">
           <button class="btn primary" id="sendManual">Send to WorkBuddy</button>
           <span class="sub" id="sendStatus"></span>
         </div>
-        <p class="sub small">Cmd/Ctrl + Enter sends without leaving the box.</p>
+        <p class="sub small">⌘ / Ctrl + Enter to send.</p>
       </div>
 
       <div class="card">
@@ -244,13 +238,12 @@
     <section class="view" id="view-voice">
       <div class="toolbar">
         <div>
-          <h2>Hold the cat and talk</h2>
+          <h2>Voice &amp; sound</h2>
           <p class="sub">Press and hold Laowuu, speak your task, release to send it to WorkBuddy.</p>
         </div>
       </div>
 
-      <div class="card">
-        <h3>Permissions</h3>
+      <details class="card"><summary>Permissions</summary>
         <div class="perm-row"><span>Microphone</span><span id="permMic" class="pill">checking…</span></div>
         <div class="perm-row"><span>Speech recognition</span><span id="permSpeech" class="pill">checking…</span></div>
         <div class="perm-row"><span>Accessibility (auto-paste)</span><span id="permAx" class="pill">checking…</span></div>
@@ -260,13 +253,12 @@
           <button class="btn" data-privacy="accessibility">Accessibility settings</button>
           <button class="btn ghost" id="recheckPerms">Re-check</button>
         </div>
-      </div>
+      </details>
 
-      <div class="card">
-        <h3>Hotkey</h3>
-        <p class="sub small">Hold the key anywhere on your Mac to talk. Release to transcribe and send.</p>
+      <details class="card"><summary>Hotkey</summary>
+
         <div class="form-row">
-          <label>Voice key</label>
+          <label for="hotkeyKey">Voice key</label>
           <select id="hotkeyKey">
             <option value="f1">F1</option>
             <option value="f2">F2</option>
@@ -299,19 +291,17 @@
           Use Apple's cloud recognizer instead of on-device only
         </label>
         <p class="sub small" id="hotkeyStatus">Not enabled.</p>
-      </div>
-
+      </details>
       <div class="card">
         <h3>Sounds</h3>
-        <div class="cmd-actions" aria-label="Preview sounds">
+        <details class="cue-preview"><summary>Preview sounds</summary><div class="cmd-actions" aria-label="Preview sounds">
           <button class="btn" data-cue="command">Command</button>
           <button class="btn" data-cue="mail">New mail</button>
           <button class="btn" data-cue="notification">Reminder</button>
           <button class="btn" data-cue="done">Task finished</button>
           <button class="btn" data-cue="meet">Face-off</button>
           <button class="btn ghost" data-cue="commandLoud">Stronger call</button>
-          <button class="btn ghost" id="checkNow">Check mail &amp; calendar now</button>
-        </div>
+        </div></details>
         <label class="check">
           <input type="checkbox" id="soundMuted">
           Mute all sounds
@@ -326,13 +316,6 @@
         </label>
       </div>
 
-      <div class="card">
-        <div class="card-head">
-          <h3>Recent commands</h3>
-          <button class="link" data-clear-history>Clear</button>
-        </div>
-        <div id="voiceHistory" class="list"></div>
-      </div>
     </section>
 
     <!-- SETTINGS -->
@@ -340,15 +323,15 @@
       <div class="toolbar">
         <div>
           <h2>Settings</h2>
-          <p class="sub">Stored locally in ~/.laowuu/config.json</p>
+
         </div>
       </div>
 
       <div class="card">
         <h3>Google connection</h3>
         <p class="sub small">Create a Google Cloud OAuth client (Desktop app), then paste the credentials here.</p>
-        <div class="form-row"><label>Client ID</label><input id="clientId" type="text" placeholder="xxx.apps.googleusercontent.com"></div>
-        <div class="form-row"><label>Client secret</label><input id="clientSecret" type="password" placeholder="GOCSPX-..."></div>
+        <div class="form-row"><label for="clientId">Client ID</label><input id="clientId" type="text" placeholder="xxx.apps.googleusercontent.com"></div>
+        <div class="form-row"><label for="clientSecret">Client secret</label><input id="clientSecret" type="password" placeholder="GOCSPX-..."></div>
         <div class="settings-actions">
           <button class="btn primary" id="saveSettings">Save</button>
           <button class="btn" id="connectGoogle">Connect Google</button>
@@ -360,15 +343,16 @@
 
       <div class="card">
         <h3>Preferences</h3>
-        <div class="form-row"><label>Refresh interval (min)</label><input id="refreshMinutes" type="number" min="1" max="120"></div>
-        <div class="form-row"><label>Voice language</label><input id="voiceLocale" type="text" placeholder="en-US"></div>
-        <div class="form-row"><label>Local calendar file</label><input id="localCalendarFile" type="text"></div>
-        <button class="btn primary" id="savePrefs">Save preferences</button>
+        <div class="form-row"><label for="refreshMinutes">Refresh interval (min)</label><input id="refreshMinutes" type="number" min="1" max="120"></div>
+        <div class="form-row"><label for="voiceLocale">Voice language</label><input id="voiceLocale" type="text" placeholder="en-US"></div>
+        <div class="form-row"><label for="localCalendarFile">Local calendar file</label><input id="localCalendarFile" type="text"></div>
+        <div class="settings-actions"><button class="btn primary" id="savePrefs">Save preferences</button>
+          <button class="btn" id="checkNow">Check mail &amp; calendar now</button></div>
       </div>
     </section>
   </main>
 
-  <div id="toast" class="toast"></div>
+  <div id="toast" role="status" class="toast"></div>
   <script src="panel.js"></script>
 </body>
 </html>
