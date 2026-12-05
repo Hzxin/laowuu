@@ -54,7 +54,7 @@ function createPetWindow() {
   });
 
   petWindow.setAlwaysOnTop(true, 'floating', 1);
-  petWindow.loadFile(path.join(__dirname, 'src/pet.html'), { query: { coat: config.get('petCoat') || 'tabby' } });
+  petWindow.loadFile(path.join(__dirname, 'src/pet.html'), { query: { coat: config.get('petCoat') || 'tabby', right: config.get('petRestFacingRight') ? '1' : '0' } });
 
   if (isDev) petWindow.webContents.openDevTools({ mode: 'detach' });
 
@@ -155,7 +155,7 @@ function walkPet(dx) {
   const maxX = Math.min(display.x + display.width - PET_W - 8, homeX + 64);
   let target = Math.max(minX, Math.min(maxX, Math.round(x + dx)));
   if (Math.abs(target - x) < 12) target = Math.max(minX, Math.min(maxX, Math.round(x - dx)));
-  petWindow.webContents.send('pet:coat', { right: target > x });
+  petWindow.webContents.send('pet:coat', { walkRight: target > x });
   if (target === x) return;
 
   clearInterval(walkTimer);
@@ -198,7 +198,7 @@ async function switchCat() {
   function finish() {
     if (!host.isDestroyed()) {
       host.setOpacity(1);
-      host.webContents.send('pet:coat', { coat: next, right: !fromRight });
+      host.webContents.send('pet:coat', { coat: next });
     }
     config.set('petCoat', next);
   }
@@ -209,7 +209,7 @@ async function switchCat() {
     }
     await guest.loadFile(path.join(__dirname, 'src/pet.html'), { query: { guest: '1', coat: next, right: fromRight ? '0' : '1' } });
     if (host.isDestroyed() || guest.isDestroyed()) return;
-    host.webContents.send('pet:coat', { right: fromRight, meeting: true });
+    host.webContents.send('pet:coat', { meetingRight: fromRight });
     guest.showInactive();
     const start = performance.now();
     while (!host.isDestroyed() && !guest.isDestroyed()) {
@@ -227,7 +227,10 @@ async function switchCat() {
     if (!host.isDestroyed()) showBubble('Could not switch cats. Try again.', 3000);
   } finally {
     if (!guest.isDestroyed()) guest.destroy();
-    if (!host.isDestroyed()) host.setOpacity(1);
+    if (!host.isDestroyed()) {
+      host.setOpacity(1);
+      host.webContents.send('pet:coat', { meetingRight: null });
+    }
     guestWindow = null;
   }
 }
@@ -238,6 +241,12 @@ function petAction(action) {
 }
 
 // Right-click on the cat: a plain list of everything Laowuu can do.
+function turnAround() {
+  const restRight = !config.get('petRestFacingRight');
+  config.set('petRestFacingRight', restRight);
+  if (petWindow && !petWindow.isDestroyed()) petWindow.webContents.send('pet:coat', { restRight });
+}
+
 function buildPetMenu() {
   return Menu.buildFromTemplate([
     { label: 'Laowuu can…', enabled: false },
@@ -259,6 +268,7 @@ function buildPetMenu() {
     { type: 'separator' },
     { label: 'Say hello', click: () => showBubble('Meow. What do you need?') },
     { label: config.get('petCoat') === 'siamese' ? 'Switch to LaoWu' : 'Switch to Siamese', click: switchCat },
+    { label: config.get('petRestFacingRight') ? 'Face left' : 'Face right', click: turnAround },
     { label: 'Bristle', click: () => petAction('hiss') },
     { label: 'Take a walk', click: () => petAction('walk') },
     { label: 'Scratch', click: () => petAction('scratch') },
@@ -283,6 +293,7 @@ function createTray() {
     { label: 'Open today\'s jobsheet', click: () => openPanel('jobsheet') },
     { label: 'Say hello', click: () => showBubble('Meow. What do you need?') },
     { label: 'Switch cat', click: switchCat },
+    { label: 'Turn around', click: turnAround },
     { label: 'Bristle', click: () => petAction('hiss') },
     { label: 'Take a walk', click: () => {
       if (petWindow && !petWindow.isDestroyed()) petWindow.webContents.send('pet:play', 'walk');

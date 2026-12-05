@@ -22,7 +22,13 @@ function setCoat(value) {
   }
 }
 setCoat(query.get('coat'));
-pet.classList.toggle('right', query.get('right') === '1');
+let restRight = query.get('right') === '1';
+let meetingRight = null;
+let walkRight = null;
+function updateFacing() {
+  pet.classList.toggle('right', meetingRight ?? walkRight ?? restRight);
+}
+updateFacing();
 if (guest) pet.classList.add('hissing');
 
 let dragging = false;
@@ -160,15 +166,23 @@ function act(name, duration) {
   if (dragging || listening || guest) return false;
   clearTimeout(actionTimer);
   if (action) pet.classList.remove(action);
+  walkRight = null;
+  updateFacing();
   action = name;
   pet.classList.add(name);
-  actionTimer = setTimeout(() => { pet.classList.remove(name); action = ''; }, duration);
+  actionTimer = setTimeout(() => {
+    pet.classList.remove(name);
+    action = '';
+    walkRight = null;
+    updateFacing();
+  }, duration);
   return true;
 }
 function scratch() { act('scratching', 1600); }
 function walk(dx = 64) {
   if (reduced.matches || !act('walking', 900)) return;
-  pet.classList.toggle('right', dx > 0);
+  walkRight = dx > 0;
+  updateFacing();
   bridge.walk(dx);
 }
 function nap() { act('sleepy', 5400); }
@@ -190,8 +204,13 @@ bridge.onFx?.(event => react(event.type));
 bridge.onBubbleText(() => {});
 bridge.onCoat?.(event => {
   if (event.coat) setCoat(event.coat);
-  if (typeof event.right === 'boolean') pet.classList.toggle('right', event.right);
-  if (event.meeting) act('hissing', 2600);
+  if (typeof event.restRight === 'boolean') restRight = event.restRight;
+  if (typeof event.walkRight === 'boolean' && action === 'walking') walkRight = event.walkRight;
+  if ('meetingRight' in event) {
+    meetingRight = event.meetingRight;
+    if (meetingRight !== null) act('hissing', 2600);
+  }
+  updateFacing();
 });
 if (preview) window.addEventListener('message', event => {
   if (event.source !== parent) return;

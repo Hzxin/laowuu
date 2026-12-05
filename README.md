@@ -247,7 +247,7 @@ plain decimals: `1.5`, not `1h30m`.
 
 ## Animations
 
-The orange tabby and the blue-eyed seal-point Siamese each have six illustrated poses. Laowuu blinks, scratches an ear, arches his back and naps. The prowl animates alternating feet within 64 points of the spot where you placed him. Right-click **Switch to Siamese** or **Switch to LaoWu** for a face-off. The visitor approaches from the opposite side and becomes your desktop cat. Reduce Motion switches immediately.
+The orange tabby and the blue-eyed seal-point Siamese each have six illustrated poses. Laowuu blinks, scratches an ear, arches his back and naps. The prowl animates alternating feet within 64 points of the spot where you placed him. Right-click **Switch to Siamese** or **Switch to LaoWu** for a face-off. The visitor approaches from the opposite side and becomes your desktop cat. Choose **Face right** or **Face left** in the right-click menu to set the resting direction for both cats. The choice persists across launches. Reduce Motion switches immediately.
 
 Open [the animation preview](src/animation-preview.html) in a browser to try the poses using the same renderer as the app.
 
