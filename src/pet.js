@@ -223,7 +223,7 @@ function frame() {
   if (is('scratching')) pose = 'scratch';
   else if (is('sleepy')) pose = 'crouch';
   else if (is('done')) pose = 'paw';
-  else if (is('swallowing') || (!reduced.matches && time >= blink)) pose = 'blink';
+  else if (is('swallowing') || (!reduced.matches && time >= blink && !(coat === 'siamese' && is('walking')))) pose = 'blink';
   else if (is('listening') || is('hungry') || is('alert') || is('perk')) pose = 'curious';
   const image = poses.get(coat + '/' + pose);
   if (!image.complete || !image.naturalWidth) return;
@@ -231,7 +231,7 @@ function frame() {
   const gait = !reduced.matches && is('walking');
   const arch = gait || is('hissing') || is('alert');
   draw(image, [time * .017, Number(gait), Number(arch), Number(!reduced.matches && is('scratching')),
-    reduced.matches ? 0 : Math.sin(time * .002)]);
+    reduced.matches ? 0 : Math.sin(time * .002), Number(coat === 'siamese')]);
 }
 setInterval(frame, 1000 / 24);
 frame();

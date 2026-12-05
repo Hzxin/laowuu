@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('laowuu', {
   openPanel: () => ipcRenderer.send('pet:open-panel'),
   say: (text, duration) => ipcRenderer.send('pet:say', { text, duration }),
   walk: (dx) => ipcRenderer.send('pet:walk', dx),
+  resizeCat: (value, save) => ipcRenderer.send('pet:resize', value, save),
   showCatMenu: (x, y) => ipcRenderer.send('panel:cat-menu', x, y),
   onPlay: (cb) => ipcRenderer.on('pet:play', (_e, action) => cb(action)),
   onFx: (cb) => ipcRenderer.on('pet:fx', (_e, fx) => cb(fx)),
@@ -83,5 +84,6 @@ contextBridge.exposeInMainWorld('laowuu', {
   revealJobsheet: (date) => ipcRenderer.send('jobsheet:reveal', date),
 
   // bubble
+  onBubbleSide: cb => ipcRenderer.on('bubble:side', (_e, below) => cb(below)),
   onBubbleText: (cb) => ipcRenderer.on('bubble:text', (_e, text) => cb(text)),
 });

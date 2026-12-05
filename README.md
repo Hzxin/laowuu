@@ -100,6 +100,8 @@ every minute or two.
 | **Tasks** | Send a task to WorkBuddy, review dictated drafts, and see recent commands. |
 | **Settings** | Manage connections, preferences, voice, hotkeys, and sounds. |
 
+Drag **Cat size** in the panel header for a live adjustment from 50% to 220%. The cat remembers this size after you switch coats or relaunch. Choose English or Chinese for mail, calendar, and task dialogue under **Settings → Preferences → Cat dialogue**.
+
 Right-click the floating cat or choose **Cat menu** in the panel to switch cats, change direction, play, or quit. Right-click a text field for editing commands.
 
 Open the panel straight onto a tab from a terminal:

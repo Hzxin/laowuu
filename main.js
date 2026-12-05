@@ -13,6 +13,7 @@ const notify = require('./src/services/notify');
 const swallow = require('./src/services/swallow');
 const jobsheet = require('./src/services/jobsheet');
 const github = require('./src/services/github');
+const { catLine } = require('./src/services/cat-line');
 const taskwatch = require('./src/services/taskwatch');
 
 let petWindow = null;
@@ -27,8 +28,25 @@ let isDev = process.argv.includes('--dev');
 // --tab=<name> opens the panel straight onto a tab (inbox | calendar | jobsheet | voice | settings)
 const openTabArg = (process.argv.find((a) => a.startsWith('--tab=')) || '').slice(6);
 
-const PET_W = 200;
-const PET_H = 172;
+function sizePercent(value) {
+  return Number.isFinite(value) ? Math.min(220, Math.max(50, Math.round(value))) : 100;
+}
+function petSize(percent) {
+  return { width: Math.round(200 * percent / 100), height: Math.round(172 * percent / 100) };
+}
+function resizePet(percent) {
+  if (!petWindow || guestWindow) return;
+  clearInterval(walkTimer);
+  const old = petWindow.getBounds();
+  const area = screen.getDisplayMatching(old).workArea;
+  const size = petSize(percent);
+  const x = Math.max(area.x, Math.min(area.x + area.width - size.width, old.x + Math.floor(old.width / 2) - Math.floor(size.width / 2)));
+  const y = Math.max(area.y, Math.min(area.y + area.height - size.height, old.y + old.height - size.height));
+  petWindow.setBounds({x, y, ...size});
+  homeX = x;
+  if (bubbleWindow?.isVisible()) positionBubble();
+}
+
 const READY_TIMEOUT_MS = 20000;
 const HISTORY_LIMIT = 20;
 
@@ -38,8 +56,7 @@ let readyTimer = null;
 
 function createPetWindow() {
   petWindow = new BrowserWindow({
-    width: PET_W,
-    height: PET_H,
+    ...petSize(sizePercent(config.get('petSizePercent'))),
     transparent: true,
     frame: false,
     resizable: false,
@@ -68,7 +85,7 @@ function createPetWindow() {
     petWindow.setPosition(saved.x, saved.y);
   } else {
     const display = screen.getPrimaryDisplay().workArea;
-    petWindow.setPosition(display.x + display.width - PET_W - 30, display.y + display.height - PET_H - 30);
+    petWindow.setPosition(display.x + display.width - petWindow.getSize()[0] - 30, display.y + display.height - petWindow.getSize()[1] - 30);
   }
 
   petWindow.on('closed', () => { petWindow = null; });
@@ -124,7 +141,7 @@ function createBubbleWindow() {
   if (bubbleWindow) return;
   bubbleWindow = new BrowserWindow({
     width: 340,
-    height: 90,
+    height: 150,
     transparent: true,
     frame: false,
     resizable: false,
@@ -148,19 +165,24 @@ function createBubbleWindow() {
 function showBubble(text, duration = 6000) {
   if (!bubbleWindow) createBubbleWindow();
   if (!petWindow || !bubbleWindow) return;
-  const [px, py] = petWindow.getPosition();
-  const display = screen.getDisplayNearestPoint({ x: px, y: py }).workArea;
-  let bx = px + PET_W / 2 - 170;
-  bx = Math.max(display.x + 8, Math.min(bx, display.x + display.width - 348));
-  let by = py - 96;
-  if (by < display.y + 8) by = py + PET_H + 4;
-  bubbleWindow.setPosition(Math.round(bx), Math.round(by));
-  bubbleWindow.show();
+  positionBubble();
+  bubbleWindow.showInactive();
   bubbleWindow.webContents.send('bubble:text', text);
   clearTimeout(showBubble._timer);
-  showBubble._timer = setTimeout(() => {
-    if (bubbleWindow) bubbleWindow.hide();
-  }, duration);
+  if (duration > 0) showBubble._timer = setTimeout(() => bubbleWindow?.hide(), duration);
+}
+
+function positionBubble() {
+  const [px, py] = petWindow.getPosition();
+  const [width, height] = petWindow.getSize();
+  const display = screen.getDisplayNearestPoint({ x: px, y: py }).workArea;
+  let bx = px + width / 2 - 170;
+  bx = Math.max(display.x + 8, Math.min(bx, display.x + display.width - 348));
+  let by = py - bubbleWindow.getSize()[1];
+  const below = by < display.y + 8;
+  if (below) by = py + height + 4;
+  bubbleWindow.webContents.send('bubble:side', below);
+  bubbleWindow.setPosition(Math.round(bx), Math.round(by));
 }
 
 function walkPet(dx) {
@@ -169,7 +191,7 @@ function walkPet(dx) {
   const display = screen.getDisplayNearestPoint({ x, y }).workArea;
   if (homeX === null) homeX = x;
   const minX = Math.max(display.x + 8, homeX - 64);
-  const maxX = Math.min(display.x + display.width - PET_W - 8, homeX + 64);
+  const maxX = Math.min(display.x + display.width - petWindow.getSize()[0] - 8, homeX + 64);
   let target = Math.max(minX, Math.min(maxX, Math.round(x + dx)));
   if (Math.abs(target - x) < 12) target = Math.max(minX, Math.min(maxX, Math.round(x - dx)));
   petWindow.webContents.send('pet:coat', { walkRight: target > x });
@@ -201,12 +223,13 @@ async function switchCat() {
   const next = config.get('petCoat') === 'siamese' ? 'tabby' : 'siamese';
   const [x, y] = host.getPosition();
   const display = screen.getDisplayMatching(host.getBounds()).workArea;
-  const left = x - display.x, right = display.x + display.width - x - PET_W;
-  const fromRight = (next === 'siamese' ? right : left) >= PET_W ? next === 'siamese' : right > left;
+  const [width, height] = host.getSize();
+  const left = x - display.x, right = display.x + display.width - x - width;
+  const fromRight = (next === 'siamese' ? right : left) >= width ? next === 'siamese' : right > left;
   const direction = fromRight ? 1 : -1;
-  const arrival = fromRight ? display.x + display.width : display.x - PET_W;
-  const meeting = x + direction * (PET_W - 14);
-  const guest = new BrowserWindow({ width: PET_W, height: PET_H, x: arrival, y,
+  const arrival = fromRight ? display.x + display.width : display.x - width;
+  const meeting = x + direction * (width - 14);
+  const guest = new BrowserWindow({ width, height, x: arrival, y,
     transparent: true, frame: false, resizable: false, show: false, hasShadow: false,
     focusable: false, skipTaskbar: true, alwaysOnTop: true, webPreferences: { sandbox: true } });
   guestWindow = guest;
@@ -249,6 +272,8 @@ async function switchCat() {
       host.webContents.send('pet:coat', { meetingRight: null });
     }
     guestWindow = null;
+    const percent = sizePercent(config.get('petSizePercent'));
+    if (petWindow && petWindow.getSize()[0] !== petSize(percent).width) resizePet(percent);
   }
 }
 
@@ -275,7 +300,7 @@ function buildPetMenu() {
         try {
           const items = await notify.poll();
           items.forEach(announce);
-          if (!items.length) showBubble('Nothing new. Carry on.', 4000);
+          if (!items.length) showBubble(catLine('Patrol complete. No new alerts this round.', '巡完了！这轮没有新提醒。'), 4000);
         } catch (e) {
           showBubble('Could not check: ' + e.message, 6000);
         }
@@ -340,7 +365,7 @@ function togglePanel() {
   }
   const [px, py] = petWindow.getPosition();
   const display = screen.getDisplayNearestPoint({ x: px, y: py }).workArea;
-  let x = px + PET_W + 12;
+  let x = px + petWindow.getSize()[0] + 12;
   const [width, height] = panelWindow.getSize();
   if (x + width > display.x + display.width) x = px - width - 12;
   x = Math.max(display.x + 8, x);
@@ -490,7 +515,7 @@ function startVoice() {
         readyTimer = null;
         console.log('[voice] helper ready');
         broadcast('voice:state', { listening: true, ready: true });
-        showBubble('Listening… release when done.', 0);
+        showBubble(catLine('My ears are up. Release me to finish.', '耳朵竖好了！说完松爪。'), 0);
       },
       onInterim: (text) => {
         if (!text) return;
@@ -557,7 +582,7 @@ async function stopVoice() {
     }
     if (!result.text) {
       broadcast('voice:state', { listening: false });
-      showBubble('Did not catch anything.', 4000);
+      showBubble(catLine('My ears missed that. Hold me and try again?', '没听清！按住我，再说一次？'), 4000);
       return { ok: false, error: 'empty' };
     }
 
@@ -569,8 +594,8 @@ async function stopVoice() {
 
     pushHistory({ text, at: new Date().toISOString(), status: 'review', source: 'voice' });
     broadcast('voice:review', { text });
-    showBubble('Captured. Review it in the panel.', 5000);
-    togglePanel();
+    showBubble(catLine('Draft caught! Check Tasks, then press Send.', '爪子接住了！去 Tasks 看一眼，再发送。'), 5000);
+    openPanel('send');
     return { ok: true, text, review: true };
   })();
 
@@ -600,7 +625,8 @@ async function sendToWorkBuddy(text, source = 'manual') {
     await workbuddy.send(clean, { restoreFocus: config.get('restoreFocus') !== false });
     console.log(`[send] delivered to WorkBuddy (${source}, ${clean.length} chars)`);
     pushHistory({ text: clean, at: new Date().toISOString(), status: 'sent', source });
-    showBubble(`Sent to WorkBuddy: "${clean.slice(0, 60)}${clean.length > 60 ? '…' : ''}"`, 6000);
+    const title = clean.slice(0, 48);
+    showBubble(catLine(`Delivered! WorkBuddy has “${title}”.`, `收到啦！「${title}」交给 WorkBuddy 了。`), 6000);
     watchTaskCompletion(clean, sinceMs);
     return { ok: true, text: clean };
   } catch (e) {
@@ -639,7 +665,9 @@ function watchTaskCompletion(text, sinceMs) {
         : result.status === 'failed'
           ? 'Task failed'
           : 'Task cancelled';
-      announce({ kind: 'task', text: `${headline}${tail}`, status: result.status, prompt: text });
+      const outcome = result.status === 'finished' ? '办妥了' : result.status === 'failed' ? '没办成' : '已取消';
+      const report = catLine(`Paw report! ${headline}: ${label}${tail}`, `本喵来报！「${label}」${outcome}。${snippet.slice(0, 60)}`);
+      announce({ kind: 'task', text: report, status: result.status, prompt: text });
       pushHistory({ text, at: new Date().toISOString(), status: result.status, source: 'task' });
     })
     .catch((e) => console.log(`[watch] error: ${e.message}`));
@@ -673,7 +701,7 @@ function startHotkeyWatcher() {
         console.log('[hotkey] key down');
         if (voiceSession) cancelVoice(); // pet hold-to-talk was in progress
         broadcast('voice:state', { listening: true, ready: true });
-        showBubble('Listening… release the key when done.', 0);
+        showBubble(catLine('Listening. Release the key when you finish.', '我听着呢！说完松开按键。'), 0);
       },
       onInterim: (text) => {
         if (!text) return;
@@ -748,6 +776,13 @@ ipcMain.handle('file:swallow', async (_e, paths) => {
 ipcMain.on('panel:minimize', () => { if (panelWindow) panelWindow.hide(); });
 ipcMain.on('panel:close', () => { if (panelWindow) panelWindow.hide(); });
 ipcMain.on('panel:open-external', (_e, url) => shell.openExternal(url));
+
+ipcMain.on('pet:resize', (event, value, save) => {
+  if (event.sender !== panelWindow?.webContents || !Number.isFinite(value)) return;
+  const percent = sizePercent(value);
+  resizePet(percent);
+  if (save) config.set('petSizePercent', percent);
+});
 
 ipcMain.handle('config:get', () => config.all());
 ipcMain.handle('config:set', (_e, patch) => {
@@ -864,7 +899,8 @@ ipcMain.handle('jobsheet:add', (_e, { date, job, hours }) => {
   try {
     const sheet = jobsheet.addRow(date, { job, hours });
     sound.play('command');
-    showBubble(`Logged ${hours || 0}h — ${String(job).slice(0, 40)}`, 4500);
+    const title = String(job).slice(0, 32);
+    showBubble(catLine(`Paw-stamped! ${title}, ${hours}h. ${sheet.date} total: ${sheet.total}h.`, `爪印盖好！「${title}」${hours} 小时，${sheet.date} 共 ${sheet.total} 小时。`), 6500);
     return { ok: true, ...sheet };
   } catch (e) {
     return jobsheetError(e);
@@ -966,7 +1002,7 @@ app.whenReady().then(() => {
   createTray();
   startPolling();
   startHotkeyWatcher();
-  setTimeout(() => showBubble('Rawr. I am Laowuu. Click me, or hold me and talk.', 7000), 1200);
+  setTimeout(() => showBubble(catLine('One tap for my panel. Hold a paw to dictate a task.', '点我开面板，按住我说任务。本喵听着呢！'), 5500), 1200);
   const startupTab = openTabArg || config.get('startupTab');
   if (startupTab) {
     setTimeout(() => openPanel(startupTab), 1500);

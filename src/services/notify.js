@@ -3,6 +3,7 @@ const path = require('path');
 const os = require('os');
 
 const config = require('./config');
+const { catLine } = require('./cat-line');
 const gmail = require('./gmail');
 const calendar = require('./calendar');
 
@@ -62,9 +63,8 @@ async function poll() {
         const subject = fresh[0].subject || '(no subject)';
         out.push({
           kind: 'gmail',
-          text: fresh.length === 1
-            ? `New email: ${subject.slice(0, 60)}`
-            : `${fresh.length} new emails. Latest: ${subject.slice(0, 50)}`,
+          text: catLine(`Mail patrol! ${fresh.length} new. Latest: ${subject.slice(0, 52)}`,
+            `信箱我巡过了！新到 ${fresh.length} 封，最新是「${subject.slice(0, 40)}」。`),
         });
       }
       state.unreadIds = mail.messages.map((m) => m.id);
@@ -86,7 +86,10 @@ async function poll() {
       state.announcedEvents.push(key);
       if (!first) {
         const mins = Math.max(1, Math.round(delta / 60000));
-        out.push({ kind: 'calendar', text: `In ${mins} min: ${(ev.title || '').slice(0, 55)}` });
+        const title = (ev.title || 'Calendar event').slice(0, 48);
+        const at = new Date(start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+        out.push({ kind: 'calendar', text: catLine(`Ears up! ${title} at ${at}, in ${mins} min.`,
+          `耳朵竖起来！${at} 的「${title}」，还有 ${mins} 分钟。`) });
       }
     }
   } catch (e) {
@@ -102,7 +105,7 @@ async function poll() {
       const key = `${r.at}|${r.text}`;
       if (state.firedReminders.includes(key)) continue;
       state.firedReminders.push(key);
-      if (!first) out.push({ kind: 'reminder', text: `Reminder: ${String(r.text).slice(0, 70)}` });
+      if (!first) out.push({ kind: 'reminder', text: catLine(`Paw tap! ${String(r.text).slice(0, 70)}`, `爪子敲敲！${String(r.text).slice(0, 60)}`) });
     }
   } catch (e) {
     console.warn('Reminder poll failed:', e.message);

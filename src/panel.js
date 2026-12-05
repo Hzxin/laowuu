@@ -63,8 +63,18 @@ $('catMenu').addEventListener('click', () => {
 $('closeBtn').addEventListener('click', () => api.closePanel());
 
 // ---------- Config ----------
+const sizeSlider = $('petSize');
+function applySize(save) {
+  $('petSizeValue').value = sizeSlider.value + '%';
+  api.resizeCat(sizeSlider.valueAsNumber, save);
+}
+sizeSlider.addEventListener('input', () => applySize(false));
+sizeSlider.addEventListener('change', () => applySize(true));
 async function loadConfig() {
   cfg = await api.getConfig();
+  sizeSlider.value = cfg.petSizePercent ?? 100;
+  $('petSizeValue').value = sizeSlider.value + '%';
+  $('dialogueLanguage').value = cfg.catDialogueLanguage || '';
   $('panelDate').textContent = new Date().toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
   $('catMenu').querySelector('img').src = 'assets/poses/' + (cfg.petCoat === 'siamese' ? 'siamese' : 'tabby') + '/idle.webp';
   $('clientId').value = cfg.googleClientId || '';

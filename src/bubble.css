@@ -1,41 +1,13 @@
 * { box-sizing: border-box; }
-html, body {
-  margin: 0; padding: 0; width: 100%; height: 100%;
-  background: transparent; overflow: hidden;
-  -webkit-user-select: none; user-select: none;
-}
-
-.bubble {
-  position: absolute;
-  left: 10px; right: 10px; top: 6px;
-  min-height: 54px;
-  max-height: 74px;
-  padding: 12px 16px;
-  border-radius: 16px;
-  background: rgba(28, 25, 23, 0.94);
-  border: 1px solid rgba(251, 146, 60, 0.55);
-  box-shadow: 0 6px 20px rgba(0,0,0,0.35);
-  color: #fef3c7;
-  font: 500 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  display: flex;
-  align-items: center;
-  overflow: hidden;
-}
-
-.bubble::after {
-  content: '';
-  position: absolute;
-  bottom: -9px;
-  left: 50%;
-  transform: translateX(-50%);
-  border-left: 10px solid transparent;
-  border-right: 10px solid transparent;
-  border-top: 10px solid rgba(28, 25, 23, 0.94);
-}
-
-.bubble.show { animation: pop 0.22s cubic-bezier(.2,.9,.3,1.2); }
-
-@keyframes pop {
-  0% { opacity: 0; transform: translateY(8px) scale(0.94); }
-  100% { opacity: 1; transform: translateY(0) scale(1); }
-}
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+.bubble { position: absolute; bottom: 14px; left: 10px; right: 10px;
+  padding: 11px 16px; border: 1px solid #b99071; border-radius: 18px 18px 18px 9px;
+  background: #fff5e4; color: #432d20; box-shadow: 0 3px 9px #34231635;
+  overflow-wrap: anywhere; font: 600 14px/1.45 ui-rounded, -apple-system, sans-serif; }
+.bubble::after { content: ""; position: absolute; left: 48%; bottom: -6px; width: 10px; height: 10px;
+  background: inherit; border: solid #b99071; border-width: 0 1px 1px 0; transform: rotate(45deg); }
+.bubble.below { top: 13px; bottom: auto; }
+.bubble.below::after { top: -6px; bottom: auto; transform: rotate(225deg); }
+.bubble.show { animation: speak 220ms ease-out; }
+@keyframes speak { from { opacity: 0; transform: translateY(3px) rotate(-1deg); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .bubble.show { animation: none; } }

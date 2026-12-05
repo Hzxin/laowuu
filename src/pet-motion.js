@@ -19,7 +19,7 @@ function createPetMotion(canvas) {
     precision mediump float;
     varying vec2 uv;
     uniform sampler2D fur;
-    uniform float phase, stride, arch, scratch, breath;
+    uniform float phase, stride, arch, scratch, breath, siamese;
     float bell(float x) { return exp(-x*x); }
     float paw(float x, float center, float offset) {
       return bell((x-center)/.080) * sin(phase + offset);
@@ -34,6 +34,9 @@ function createPetMotion(canvas) {
       p.y += (.037 * arch + .006 * breath) * back;
       float foot = bell((p.x-.54)/.09) * bell((p.y-.46)/.14);
       p.y += .025 * scratch * sin(phase) * foot;
+      // The Siamese cheek extends behind the forelegs. Move it as one piece.
+      float body = max(smoothstep(.50, .65, uv.x), smoothstep(.66, .80, uv.y));
+      p = mix(p, uv + (p - uv) * body, siamese * stride);
       gl_FragColor = texture2D(fur, p);
     }
   `);
@@ -46,7 +49,7 @@ function createPetMotion(canvas) {
   const position = gl.getAttribLocation(program, 'position');
   gl.enableVertexAttribArray(position);
   gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
-  const names = ['phase', 'stride', 'arch', 'scratch', 'breath'];
+  const names = ['phase', 'stride', 'arch', 'scratch', 'breath', 'siamese'];
   const locations = names.map(n => gl.getUniformLocation(program, n));
   const texture = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, texture);

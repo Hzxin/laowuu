@@ -9,6 +9,10 @@
   <header class="titlebar">
     <strong>LaoWuuu</strong>
     <time id="panelDate"></time>
+    <label class="pet-size" for="petSize"><span>Cat size</span>
+      <input id="petSize" type="range" min="50" max="220" step="1" value="100">
+      <output id="petSizeValue" for="petSize">100%</output>
+    </label>
     <button class="hide-panel" id="closeBtn" aria-label="Hide panel" title="Hide panel">×</button>
   </header>
   <aside class="sidebar">
@@ -344,6 +348,9 @@
       <div class="card">
         <h3>Preferences</h3>
         <div class="form-row"><label for="refreshMinutes">Refresh interval (min)</label><input id="refreshMinutes" type="number" min="1" max="120"></div>
+        <div class="form-row"><label for="dialogueLanguage">Cat dialogue</label>
+          <select id="dialogueLanguage"><option value="">System language</option><option value="zh">简体中文</option><option value="en">English</option></select>
+        </div>
         <div class="form-row"><label for="voiceLocale">Voice language</label><input id="voiceLocale" type="text" placeholder="en-US"></div>
         <div class="form-row"><label for="localCalendarFile">Local calendar file</label><input id="localCalendarFile" type="text"></div>
         <div class="settings-actions"><button class="btn primary" id="savePrefs">Save preferences</button>
