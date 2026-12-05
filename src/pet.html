@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Laowuu</title>
+  <link rel="stylesheet" href="pet.css">
+</head>
+<body>
+  <div id="pet" class="pet" title="Click: panel · Right-click: menu · Double-click: scratch · Hold: talk">
+    <div class="shadow"></div>
+    <div class="zzz">z z z</div>
+    <div class="listen-ring"></div>
+
+    <div class="cat-rig" aria-hidden="true">
+      <div class="cat-motion">
+        <!--
+          Layers are pre-cut from the original single PNG by
+          scripts/build-parts.sh. The body has the legs erased below the
+          belly line and each leg sprite overlaps the body with a feathered
+          top edge, so limbs can move without opening a hole in the body.
+        -->
+        <img class="cat-layer cat-body" src="assets/parts/body.png" draggable="false" alt="">
+        <img class="cat-layer leg leg-fl" src="assets/parts/leg-fl.png" draggable="false" alt="">
+        <img class="cat-layer leg leg-fr" src="assets/parts/leg-fr.png" draggable="false" alt="">
+        <img class="cat-layer leg leg-rl" src="assets/parts/leg-rl.png" draggable="false" alt="">
+        <img class="cat-layer leg leg-rr" src="assets/parts/leg-rr.png" draggable="false" alt="">
+
+        <div class="mouth" aria-hidden="true"></div>
+
+        <div class="scratch-marks">
+          <i></i><i></i><i></i>
+        </div>
+      </div>
+    </div>
+
+    <div id="badge" class="badge hidden">0</div>
+  </div>
+  <script src="pet.js"></script>
+</body>
+</html>

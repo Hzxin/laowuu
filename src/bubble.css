@@ -1,0 +1,41 @@
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; padding: 0; width: 100%; height: 100%;
+  background: transparent; overflow: hidden;
+  -webkit-user-select: none; user-select: none;
+}
+
+.bubble {
+  position: absolute;
+  left: 10px; right: 10px; top: 6px;
+  min-height: 54px;
+  max-height: 74px;
+  padding: 12px 16px;
+  border-radius: 16px;
+  background: rgba(28, 25, 23, 0.94);
+  border: 1px solid rgba(251, 146, 60, 0.55);
+  box-shadow: 0 6px 20px rgba(0,0,0,0.35);
+  color: #fef3c7;
+  font: 500 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+}
+
+.bubble::after {
+  content: '';
+  position: absolute;
+  bottom: -9px;
+  left: 50%;
+  transform: translateX(-50%);
+  border-left: 10px solid transparent;
+  border-right: 10px solid transparent;
+  border-top: 10px solid rgba(28, 25, 23, 0.94);
+}
+
+.bubble.show { animation: pop 0.22s cubic-bezier(.2,.9,.3,1.2); }
+
+@keyframes pop {
+  0% { opacity: 0; transform: translateY(8px) scale(0.94); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key>
+  <string>local.laowuu.listen</string>
+  <key>CFBundleName</key>
+  <string>LaowuuListen</string>
+  <key>CFBundleExecutable</key>
+  <string>laowuu-listen</string>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Laowuu listens while you hold the cat so you can speak a task instead of typing it.</string>
+  <key>NSSpeechRecognitionUsageDescription</key>
+  <string>Laowuu transcribes what you say while holding the cat so it can hand the task to WorkBuddy.</string>
+</dict>
+</plist>

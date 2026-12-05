@@ -1,0 +1,902 @@
+const { app, BrowserWindow, ipcMain, Tray, Menu, screen, shell } = require('electron');
+const path = require('path');
+const fs = require('fs');
+
+const config = require('./src/services/config');
+const auth = require('./src/services/auth');
+const gmail = require('./src/services/gmail');
+const calendar = require('./src/services/calendar');
+const voice = require('./src/services/voice');
+const workbuddy = require('./src/services/workbuddy');
+const sound = require('./src/services/sound');
+const notify = require('./src/services/notify');
+const swallow = require('./src/services/swallow');
+const jobsheet = require('./src/services/jobsheet');
+const github = require('./src/services/github');
+const taskwatch = require('./src/services/taskwatch');
+
+let petWindow = null;
+let panelWindow = null;
+let bubbleWindow = null;
+let tray = null;
+let walkTimer = null;
+let isDev = process.argv.includes('--dev');
+// --tab=<name> opens the panel straight onto a tab (inbox | calendar | jobsheet | voice | settings)
+const openTabArg = (process.argv.find((a) => a.startsWith('--tab=')) || '').slice(6);
+
+const PET_W = 200;
+const PET_H = 172;
+const READY_TIMEOUT_MS = 20000;
+const HISTORY_LIMIT = 20;
+
+let voiceSession = null;
+let voiceStopping = null;
+let readyTimer = null;
+
+function createPetWindow() {
+  petWindow = new BrowserWindow({
+    width: PET_W,
+    height: PET_H,
+    transparent: true,
+    frame: false,
+    resizable: false,
+    hasShadow: false,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+
+  petWindow.setAlwaysOnTop(true, 'floating', 1);
+  petWindow.loadFile(path.join(__dirname, 'src/pet.html'));
+
+  if (isDev) petWindow.webContents.openDevTools({ mode: 'detach' });
+
+  // remember last position
+  const saved = config.get('petPosition');
+  if (saved && typeof saved.x === 'number') {
+    petWindow.setPosition(saved.x, saved.y);
+  } else {
+    const display = screen.getPrimaryDisplay().workArea;
+    petWindow.setPosition(display.x + display.width - PET_W - 30, display.y + display.height - PET_H - 30);
+  }
+
+  petWindow.on('closed', () => { petWindow = null; });
+}
+
+function createPanelWindow() {
+  if (panelWindow) return;
+  panelWindow = new BrowserWindow({
+    width: 560,
+    height: 680,
+    minWidth: 420,
+    minHeight: 460,
+    transparent: false,
+    frame: false,
+    backgroundColor: '#1c1917',
+    resizable: true,
+    alwaysOnTop: true,
+    skipTaskbar: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  panelWindow.setAlwaysOnTop(true, 'floating', 2);
+  panelWindow.loadFile(path.join(__dirname, 'src/panel.html'));
+  panelWindow.hide();
+
+  if (isDev) panelWindow.webContents.openDevTools({ mode: 'detach' });
+
+  panelWindow.on('close', (e) => {
+    e.preventDefault();
+    panelWindow.hide();
+  });
+  panelWindow.on('closed', () => { panelWindow = null; });
+}
+
+function createBubbleWindow() {
+  if (bubbleWindow) return;
+  bubbleWindow = new BrowserWindow({
+    width: 340,
+    height: 90,
+    transparent: true,
+    frame: false,
+    resizable: false,
+    hasShadow: false,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    focusable: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  bubbleWindow.setAlwaysOnTop(true, 'floating', 3);
+  bubbleWindow.loadFile(path.join(__dirname, 'src/bubble.html'));
+  bubbleWindow.setIgnoreMouseEvents(true);
+  bubbleWindow.hide();
+  bubbleWindow.on('closed', () => { bubbleWindow = null; });
+}
+
+function showBubble(text, duration = 6000) {
+  if (!bubbleWindow) createBubbleWindow();
+  if (!petWindow || !bubbleWindow) return;
+  const [px, py] = petWindow.getPosition();
+  const display = screen.getDisplayNearestPoint({ x: px, y: py }).workArea;
+  let bx = px + PET_W / 2 - 170;
+  bx = Math.max(display.x + 8, Math.min(bx, display.x + display.width - 348));
+  let by = py - 96;
+  if (by < display.y + 8) by = py + PET_H + 4;
+  bubbleWindow.setPosition(Math.round(bx), Math.round(by));
+  bubbleWindow.show();
+  bubbleWindow.webContents.send('bubble:text', text);
+  clearTimeout(showBubble._timer);
+  showBubble._timer = setTimeout(() => {
+    if (bubbleWindow) bubbleWindow.hide();
+  }, duration);
+}
+
+function walkPet(dx) {
+  if (!petWindow || petWindow.isDestroyed() || !dx) return;
+  const [x, y] = petWindow.getPosition();
+  const display = screen.getDisplayNearestPoint({ x, y }).workArea;
+  const target = Math.max(
+    display.x + 8,
+    Math.min(Math.round(x + dx), display.x + display.width - PET_W - 8)
+  );
+  if (target === x) return;
+
+  clearInterval(walkTimer);
+  const start = x;
+  const steps = 12;
+  let i = 0;
+  walkTimer = setInterval(() => {
+    if (!petWindow || petWindow.isDestroyed()) {
+      clearInterval(walkTimer);
+      walkTimer = null;
+      return;
+    }
+    i += 1;
+    petWindow.setPosition(Math.round(start + (target - start) * (i / steps)), y);
+    if (i >= steps) {
+      clearInterval(walkTimer);
+      walkTimer = null;
+    }
+  }, 45);
+}
+
+// Ask the pet renderer to play a named action.
+function petAction(action) {
+  if (petWindow && !petWindow.isDestroyed()) petWindow.webContents.send('pet:play', action);
+}
+
+// Right-click on the cat: a plain list of everything Laowuu can do.
+function buildPetMenu() {
+  return Menu.buildFromTemplate([
+    { label: 'Laowuu can…', enabled: false },
+    { type: 'separator' },
+    { label: 'Open panel', click: () => togglePanel() },
+    { label: 'Open today\'s jobsheet', click: () => openPanel('jobsheet') },
+    {
+      label: 'Check mail & calendar now',
+      click: async () => {
+        try {
+          const items = await notify.poll();
+          items.forEach(announce);
+          if (!items.length) showBubble('Nothing new. Carry on.', 4000);
+        } catch (e) {
+          showBubble('Could not check: ' + e.message, 6000);
+        }
+      },
+    },
+    { type: 'separator' },
+    { label: 'Say hello', click: () => showBubble('Meow. What do you need?') },
+    { label: 'Take a walk', click: () => petAction('walk') },
+    { label: 'Scratch', click: () => petAction('scratch') },
+    { label: 'Nap', click: () => petAction('nap') },
+    { type: 'separator' },
+    { label: 'Send a task to WorkBuddy…', click: () => openPanel('send') },
+    { label: 'Quit Laowuu', click: () => app.quit() },
+  ]);
+}
+
+function createTray() {
+  const iconPath = path.join(__dirname, 'src/assets/laowuu.png');
+  try {
+    tray = new Tray(iconPath);
+  } catch (e) {
+    console.warn('Tray icon failed:', e.message);
+    return;
+  }
+  tray.setToolTip('Laowuu - your grumpy desktop cat');
+  const contextMenu = Menu.buildFromTemplate([
+    { label: 'Open Laowuu panel', click: () => togglePanel() },
+    { label: 'Open today\'s jobsheet', click: () => openPanel('jobsheet') },
+    { label: 'Say hello', click: () => showBubble('Meow. What do you need?') },
+    { label: 'Take a walk', click: () => {
+      if (petWindow && !petWindow.isDestroyed()) petWindow.webContents.send('pet:play', 'walk');
+    } },
+    { label: 'Scratch', click: () => {
+      if (petWindow && !petWindow.isDestroyed()) petWindow.webContents.send('pet:play', 'scratch');
+    } },
+    { type: 'separator' },
+    { label: 'Quit Laowuu', click: () => app.quit() },
+  ]);
+  tray.setContextMenu(contextMenu);
+  tray.on('double-click', () => togglePanel());
+}
+
+function togglePanel() {
+  if (!panelWindow) createPanelWindow();
+  if (!panelWindow || !petWindow) return;
+  if (panelWindow.isVisible()) {
+    panelWindow.hide();
+    return;
+  }
+  const [px, py] = petWindow.getPosition();
+  const display = screen.getDisplayNearestPoint({ x: px, y: py }).workArea;
+  let x = px + PET_W + 12;
+  if (x + 560 > display.x + display.width) x = px - 560 - 12;
+  x = Math.max(display.x + 8, x);
+  let y = py - 80;
+  y = Math.max(display.y + 8, Math.min(y, display.y + display.height - 680 - 8));
+  panelWindow.setPosition(Math.round(x), Math.round(y));
+  panelWindow.show();
+  panelWindow.focus();
+  panelWindow.webContents.send('panel:refresh');
+}
+
+// Always show the panel, optionally switching to a named tab.
+function openPanel(tab) {
+  if (!panelWindow || !panelWindow.isVisible()) togglePanel();
+  if (!panelWindow) { console.log('[panel] open failed: no window'); return; }
+  panelWindow.focus();
+  if (tab) {
+    // If the window was just created, the renderer has not registered its
+    // 'panel:tab' listener yet and the message would be dropped.
+    if (panelWindow.webContents.isLoading()) {
+      panelWindow.webContents.once('did-finish-load', () => {
+        panelWindow.webContents.send('panel:tab', tab);
+      });
+    } else {
+      panelWindow.webContents.send('panel:tab', tab);
+    }
+  }
+  console.log(`[panel] opened${tab ? ` on tab=${tab}` : ''} visible=${panelWindow.isVisible()} bounds=${JSON.stringify(panelWindow.getBounds())}`);
+}
+
+function broadcast(channel, payload) {
+  for (const win of [petWindow, panelWindow]) {
+    if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
+  }
+}
+
+// ---------- Sound + animation triggers ----------
+
+function fx(type) {
+  if (petWindow && !petWindow.isDestroyed()) {
+    petWindow.webContents.send('pet:fx', { type });
+  }
+}
+
+// Plays a clip from a sound set and fires the matching animation.
+function playFx(set) {
+  sound.play(set);
+  // 'command' and 'done' both use the alert/perk animation.
+  fx(set === 'notification' ? 'notification' : 'command');
+}
+
+function announce(n) {
+  playFx('notification');
+  showBubble(n.text, 8000);
+  broadcast('notify:new', n);
+}
+
+let pollTimer = null;
+
+function startPolling() {
+  const minutes = Math.max(1, Number(config.get('refreshMinutes')) || 10);
+  clearInterval(pollTimer);
+  pollTimer = setInterval(() => {
+    notify.poll()
+      .then((items) => items.forEach(announce))
+      .catch((e) => console.warn('Notification poll failed:', e.message));
+  }, minutes * 60 * 1000);
+}
+
+// ---------- Voice (hold the cat to talk) ----------
+
+function pushHistory(entry) {
+  const history = config.get('voiceHistory') || [];
+  history.unshift(entry);
+  config.set('voiceHistory', history.slice(0, HISTORY_LIMIT));
+}
+
+function voiceErrorMessage(raw) {
+  const parts = String(raw || '').split(':');
+  const code = parts[0];
+  const detail = parts.slice(1).join(':');
+  const buffers = /buffers=(\d+)/.exec(detail);
+  if (buffers && Number(buffers[1]) === 0) {
+    return 'No audio reached the microphone. Check that Laowuu has Microphone permission.';
+  }
+  switch (code) {
+    case 'no_speech':
+      return "Didn't catch anything. Hold a little longer and speak up.";
+    case 'recognition_timeout':
+      return 'That recording ran too long and was stopped. Try a shorter sentence.';
+    case 'mic_permission_denied':
+      return 'Microphone access is off. Enable Laowuu in System Settings → Privacy & Security → Microphone.';
+    case 'speech_permission_denied':
+      return 'Speech recognition is off. Enable Laowuu in System Settings → Privacy & Security → Speech Recognition.';
+    case 'speech_permission_restricted':
+      return 'Speech recognition is restricted on this Mac.';
+    case 'accessibility_denied':
+    case 'hotkey_tap_failed':
+      return 'The hotkey needs Accessibility permission. Enable Laowuu in System Settings → Privacy & Security → Accessibility.';
+    case 'unknown_hotkey':
+      return 'That key is not supported. Pick an F1–F12 key.';
+    case 'no_input_device':
+      return 'No microphone found.';
+    case 'recognizer_not_available':
+    case 'recognizer_unavailable':
+      return 'Speech recognition is unavailable for this language.';
+    case 'recognition_failed': {
+      const clean = detail.replace(/buffers=\d+/, '').trim();
+      const base = `Speech recognition failed${clean ? ` — ${clean}` : ''}.`;
+      return `${base} Turn on "Use cloud recognition" in the Voice tab, or download the on-device model in System Settings → Keyboard → Dictation.`;
+    }
+    default:
+      return `Voice capture failed (${raw}).`;
+  }
+}
+
+function endVoice() {
+  clearTimeout(readyTimer);
+  readyTimer = null;
+  voiceSession = null;
+  broadcast('voice:state', { listening: false });
+}
+
+function startVoice() {
+  // A previous press may still be flushing its transcript. Killing it here is
+  // what threw away earlier captures, so wait for it to finish instead.
+  if (voiceStopping) {
+    console.log('[voice] previous session still flushing; waiting');
+    return voiceStopping.then(() => startVoice());
+  }
+  // Truly stale session (helper wedged): cancel and start clean.
+  if (voiceSession) {
+    console.log('[voice] clearing stale session before start');
+    try { voiceSession.cancel(); } catch (e) { /* already gone */ }
+    endVoice();
+  }
+  if (!voice.available()) {
+    showBubble('Speech helper is missing. Run npm run build:voice.', 7000);
+    return { ok: false, error: 'helper_missing' };
+  }
+
+  try {
+    voiceSession = voice.start({
+      locale: config.get('voiceLocale') || 'en-US',
+      cloud: !!config.get('voiceCloud'),
+      onReady: () => {
+        clearTimeout(readyTimer);
+        readyTimer = null;
+        console.log('[voice] helper ready');
+        broadcast('voice:state', { listening: true, ready: true });
+        showBubble('Listening… release when done.', 0);
+      },
+      onInterim: (text) => {
+        if (!text) return;
+        broadcast('voice:interim', { text });
+        showBubble(text.slice(-150), 0);
+      },
+      onError: (code) => {
+        console.log(`[voice] error: ${code}`);
+        showBubble(voiceErrorMessage(code), 8000);
+        // The session is over: tear it down, otherwise voiceSession stays set
+        // and every later press is refused with "Already listening".
+        if (voiceSession) {
+          try { voiceSession.cancel(); } catch (e) { /* already gone */ }
+        }
+        endVoice();
+        broadcast('voice:state', { listening: false, error: code });
+      },
+    });
+  } catch (e) {
+    voiceSession = null;
+    showBubble(e.message, 7000);
+    return { ok: false, error: e.message };
+  }
+
+  broadcast('voice:state', { listening: true, ready: false });
+
+  // If macOS never answers the permission prompt, don't hang forever.
+  readyTimer = setTimeout(() => {
+    if (voiceSession && !voiceSession.isReady()) {
+      voiceSession.cancel();
+      endVoice();
+      showBubble('Still waiting on permission. Check System Settings → Privacy & Security.', 9000);
+    }
+  }, READY_TIMEOUT_MS);
+
+  return { ok: true };
+}
+
+async function stopVoice() {
+  if (!voiceSession) return { ok: false };
+  const session = voiceSession;
+  // Detach immediately so the release is never lost, then flush.
+  voiceSession = null;
+  clearTimeout(readyTimer);
+  readyTimer = null;
+  broadcast('voice:state', { listening: false });
+  console.log('[voice] stop requested');
+
+  const run = (async () => {
+    session.stop();
+    // Never let a wedged helper hold the UI hostage.
+    const timeout = new Promise((resolve) => setTimeout(() => resolve({ text: '', error: 'stop_timeout', timedOut: true }), 18000));
+    const result = await Promise.race([session.done, timeout]);
+    if (result.timedOut) {
+      console.log('[voice] helper did not finish after stop; forcing exit');
+      try { session.cancel(); } catch (e) { /* already gone */ }
+    }
+    console.log(`[voice] session ended: text=${(result.text || '').length} chars error=${result.error || 'none'}`);
+
+    if (result.error && !result.text) {
+      broadcast('voice:state', { listening: false, error: result.error });
+      showBubble(voiceErrorMessage(result.error), 8000);
+      return { ok: false, error: result.error };
+    }
+    if (!result.text) {
+      broadcast('voice:state', { listening: false });
+      showBubble('Did not catch anything.', 4000);
+      return { ok: false, error: 'empty' };
+    }
+
+    const text = result.text;
+    playFx('command'); // Laowuu heard you.
+    if (config.get('voiceAutoSend') !== false) {
+      return sendToWorkBuddy(text, 'voice');
+    }
+
+    pushHistory({ text, at: new Date().toISOString(), status: 'review', source: 'voice' });
+    broadcast('voice:review', { text });
+    showBubble('Captured. Review it in the panel.', 5000);
+    togglePanel();
+    return { ok: true, text, review: true };
+  })();
+
+  voiceStopping = run;
+  try {
+    return await run;
+  } finally {
+    if (voiceStopping === run) voiceStopping = null;
+  }
+}
+
+function cancelVoice() {
+  if (!voiceSession) return { ok: false };
+  voiceSession.cancel();
+  endVoice();
+  showBubble('Cancelled.', 2500);
+  return { ok: true };
+}
+
+async function sendToWorkBuddy(text, source = 'manual') {
+  const clean = String(text || '').trim();
+  if (!clean) return { ok: false, error: 'Nothing to send' };
+  if (source === 'manual') playFx('command');
+  // Timestamp before sending, so we only consider sessions created by this send.
+  const sinceMs = Date.now() - 5000;
+  try {
+    await workbuddy.send(clean, { restoreFocus: config.get('restoreFocus') !== false });
+    console.log(`[send] delivered to WorkBuddy (${source}, ${clean.length} chars)`);
+    pushHistory({ text: clean, at: new Date().toISOString(), status: 'sent', source });
+    // Confirm the hand-off out loud, so you know it landed without looking.
+    playFx('done');
+    showBubble(`Sent to WorkBuddy: "${clean.slice(0, 60)}${clean.length > 60 ? '…' : ''}"`, 6000);
+    watchTaskCompletion(clean, sinceMs);
+    return { ok: true, text: clean };
+  } catch (e) {
+    console.log(`[send] failed (${source}): ${e.message}`);
+    pushHistory({ text: clean, at: new Date().toISOString(), status: 'failed', error: e.message, source });
+    showBubble(e.message.slice(0, 170), 10000);
+    return { ok: false, error: e.message };
+  }
+}
+
+// ---------- Task completion watch ----------
+
+// After a send, watch WorkBuddy's local session transcripts and tell the user
+// when the task reaches a terminal state. Best-effort: if the transcript
+// layout ever changes, this quietly does nothing rather than misreporting.
+function watchTaskCompletion(text, sinceMs) {
+  if (config.get('notifyTaskDone') === false) return;
+  if (!taskwatch.available()) {
+    console.log('[watch] transcripts not found; task notifications off');
+    return;
+  }
+  const label = text.length > 50 ? `${text.slice(0, 50)}…` : text;
+  console.log(`[watch] watching for completion of "${label}"`);
+  taskwatch
+    .watch({ text, sinceMs })
+    .then((result) => {
+      if (!result) {
+        console.log('[watch] gave up (timeout or no matching session)');
+        return;
+      }
+      console.log(`[watch] task ${result.status} (${result.stopReason})`);
+      const snippet = (result.reply || '').replace(/\s+/g, ' ').trim();
+      const tail = snippet ? ` — "${snippet.slice(0, 90)}${snippet.length > 90 ? '…' : ''}"` : '';
+      const headline = result.status === 'finished'
+        ? 'Task finished'
+        : result.status === 'failed'
+          ? 'Task failed'
+          : 'Task cancelled';
+      announce({ kind: 'task', text: `${headline}${tail}`, status: result.status, prompt: text });
+      pushHistory({ text, at: new Date().toISOString(), status: result.status, source: 'task' });
+    })
+    .catch((e) => console.log(`[watch] error: ${e.message}`));
+}
+
+// ---------- Global hotkey (hold a key anywhere to talk) ----------
+
+let hotkeyProc = null;
+
+function stopHotkeyWatcher() {
+  if (hotkeyProc) {
+    hotkeyProc.stop();
+    hotkeyProc = null;
+  }
+}
+
+function startHotkeyWatcher() {
+  stopHotkeyWatcher();
+  if (!config.get('hotkeyEnabled') || !voice.available()) return;
+  const key = config.get('hotkeyKey') || 'f5';
+  try {
+    hotkeyProc = voice.startHotkey({
+      key,
+      locale: config.get('voiceLocale') || 'en-US',
+      cloud: !!config.get('voiceCloud'),
+      onReady: () => {
+        console.log(`[hotkey] watching ${key}`);
+        broadcast('hotkey:state', { ready: true, key });
+      },
+      onKeyDown: () => {
+        console.log('[hotkey] key down');
+        if (voiceSession) cancelVoice(); // pet hold-to-talk was in progress
+        broadcast('voice:state', { listening: true, ready: true });
+        showBubble('Listening… release the key when done.', 0);
+      },
+      onInterim: (text) => {
+        if (!text) return;
+        broadcast('voice:interim', { text });
+        showBubble(text.slice(-150), 0);
+      },
+      onKeyUp: () => {
+        console.log('[hotkey] key up');
+        broadcast('voice:state', { listening: false });
+      },
+      onFinal: (text) => {
+        console.log(`[voice] final transcript: ${text.length} chars`);
+        if (!text) return;
+        playFx('command');
+        sendToWorkBuddy(text, 'voice');
+      },
+      onError: (code) => {
+        console.log(`[hotkey] error: ${code}`);
+        broadcast('voice:state', { listening: false, error: code });
+        broadcast('hotkey:state', { ready: false, key, error: code });
+        showBubble(voiceErrorMessage(code), 9000);
+      },
+    });
+  } catch (e) {
+    showBubble(e.message, 7000);
+  }
+}
+
+// ---------- IPC ----------
+
+ipcMain.on('pet:drag', (_e, { dx, dy }) => {
+  if (!petWindow) return;
+  const [x, y] = petWindow.getPosition();
+  petWindow.setPosition(Math.round(x + dx), Math.round(y + dy));
+});
+
+ipcMain.on('pet:save-position', () => {
+  if (!petWindow) return;
+  const [x, y] = petWindow.getPosition();
+  config.set('petPosition', { x, y });
+});
+
+ipcMain.on('pet:open-panel', () => togglePanel());
+ipcMain.on('pet:say', (_e, { text, duration }) => showBubble(text, duration));
+ipcMain.on('pet:walk', (_e, dx) => walkPet(Number(dx) || 0));
+ipcMain.on('pet:context-menu', () => {
+  if (!petWindow || petWindow.isDestroyed()) return;
+  buildPetMenu().popup({ window: petWindow });
+});
+
+// Feed the cat: dropped files are moved to the macOS Trash (recoverable).
+ipcMain.handle('file:swallow', async (_e, paths) => {
+  const result = await swallow.swallow(paths);
+  const names = result.swallowed.map((r) => r.name);
+  if (names.length === 1) {
+    sound.play('command');
+    showBubble(`Gulp. Swallowed ${names[0]}. It is in the Trash.`, 5000);
+  } else if (names.length > 1) {
+    sound.play('command');
+    showBubble(`Gulp. Swallowed ${names.length} files. They are in the Trash.`, 5000);
+  } else if (result.refused.length) {
+    showBubble(`Refused: ${result.refused[0].reason}`, 5000);
+  } else {
+    showBubble('Nothing edible there.', 3000);
+  }
+  return result;
+});
+
+ipcMain.on('panel:minimize', () => { if (panelWindow) panelWindow.hide(); });
+ipcMain.on('panel:close', () => { if (panelWindow) panelWindow.hide(); });
+ipcMain.on('panel:open-external', (_e, url) => shell.openExternal(url));
+
+ipcMain.handle('config:get', () => config.all());
+ipcMain.handle('config:set', (_e, patch) => {
+  config.setMany(patch);
+  return config.all();
+});
+
+ipcMain.handle('auth:start', async () => {
+  const cfg = config.all();
+  if (!cfg.googleClientId || !cfg.googleClientSecret) {
+    throw new Error('Google Client ID and Secret are not configured. Open Settings to add them.');
+  }
+  const result = await auth.startOAuth({
+    clientId: cfg.googleClientId,
+    clientSecret: cfg.googleClientSecret,
+  });
+  config.set('googleTokens', result.tokens);
+  return { connected: true, email: result.email };
+});
+
+ipcMain.handle('auth:status', () => {
+  const tokens = config.get('googleTokens');
+  return { connected: !!(tokens && tokens.access_token) };
+});
+
+ipcMain.handle('auth:disconnect', () => {
+  config.set('googleTokens', null);
+  return { connected: false };
+});
+
+ipcMain.handle('gmail:unread', async (_e, max) => {
+  return gmail.getUnread({ max: max || 8, config: config.all(), showBubble });
+});
+
+ipcMain.handle('calendar:events', async (_e, max) => {
+  return calendar.getEvents({ max: max || 8, config: config.all(), showBubble });
+});
+
+ipcMain.handle('calendar:range', async (_e, range) => {
+  return calendar.getEventsInRange({ from: range.from, to: range.to, config: config.all() });
+});
+
+ipcMain.handle('calendar:add', async (_e, ev) => {
+  try {
+    const item = calendar.addLocalEvent(config.get('localCalendarFile'), ev);
+    return { ok: true, item };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
+
+ipcMain.handle('calendar:delete', async (_e, id) => {
+  try {
+    calendar.deleteLocalEvent(config.get('localCalendarFile'), id);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
+
+// ---------- GitHub ----------
+
+ipcMain.handle('github:status', () => ({
+  connected: !!config.get('githubToken'),
+  login: config.get('githubLogin') || '',
+}));
+
+ipcMain.handle('github:connect', async (_e, token) => {
+  const clean = String(token || '').trim();
+  if (!clean) return { ok: false, error: 'Paste a GitHub token first.' };
+  try {
+    const me = await github.verify(clean);
+    config.setMany({ githubToken: clean, githubLogin: me.login });
+    playFx('command');
+    showBubble(`GitHub connected as ${me.login}.`, 5000);
+    return { ok: true, ...me };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
+
+ipcMain.handle('github:disconnect', () => {
+  config.setMany({ githubToken: '', githubLogin: '' });
+  return { ok: true, connected: false };
+});
+
+ipcMain.handle('github:feed', async (_e, days) => {
+  const token = config.get('githubToken');
+  const login = config.get('githubLogin');
+  if (!token || !login) return { ok: false, error: 'Not connected' };
+  try {
+    const data = await github.feed({ token, login, days: Number(days) || config.get('githubDays') || 7 });
+    return { ok: true, ...data };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
+
+// ---------- Jobsheet (CSV) ----------
+
+function jobsheetError(e) {
+  return { ok: false, error: e.message };
+}
+
+ipcMain.handle('jobsheet:read', (_e, date) => {
+  try {
+    return { ok: true, ...jobsheet.read(date) };
+  } catch (e) {
+    return jobsheetError(e);
+  }
+});
+
+ipcMain.handle('jobsheet:add', (_e, { date, job, hours }) => {
+  try {
+    const sheet = jobsheet.addRow(date, { job, hours });
+    sound.play('command');
+    showBubble(`Logged ${hours || 0}h — ${String(job).slice(0, 40)}`, 4500);
+    return { ok: true, ...sheet };
+  } catch (e) {
+    return jobsheetError(e);
+  }
+});
+
+ipcMain.handle('jobsheet:update', (_e, { date, index, job, hours }) => {
+  try {
+    return { ok: true, ...jobsheet.updateRow(date, index, { job, hours }) };
+  } catch (e) {
+    return jobsheetError(e);
+  }
+});
+
+ipcMain.handle('jobsheet:delete', (_e, { date, index }) => {
+  try {
+    return { ok: true, ...jobsheet.deleteRow(date, index) };
+  } catch (e) {
+    return jobsheetError(e);
+  }
+});
+
+ipcMain.handle('jobsheet:backup', (_e, date) => {
+  try {
+    const file = jobsheet.backup(date);
+    showBubble(`Backed up to ${path.basename(file)}`, 4500);
+    return { ok: true, file };
+  } catch (e) {
+    return jobsheetError(e);
+  }
+});
+
+ipcMain.on('jobsheet:reveal', (_e, date) => {
+  const file = jobsheet.fileFor(date || jobsheet.todayKey());
+  if (fs.existsSync(file)) shell.showItemInFolder(file);
+  else shell.openPath(jobsheet.DIR);
+});
+
+ipcMain.handle('voice:start', () => startVoice());ipcMain.handle('voice:stop', () => stopVoice());
+ipcMain.handle('voice:cancel', () => cancelVoice());
+ipcMain.handle('voice:status', async () => {
+  const perms = await voice.status();
+  const accessibility = await workbuddy.accessibilityEnabled();
+  return { ...perms, accessibility };
+});
+ipcMain.handle('voice:history', () => config.get('voiceHistory') || []);
+ipcMain.handle('voice:clear-history', () => { config.set('voiceHistory', []); return []; });
+
+ipcMain.handle('workbuddy:send', (_e, text) => sendToWorkBuddy(text, 'manual'));
+ipcMain.on('workbuddy:open-privacy', (_e, name) => workbuddy.openPrivacyPane(name));
+
+ipcMain.handle('sound:test', (_e, set) => {
+  const allowed = ['command', 'commandLoud', 'notification', 'done'];
+  playFx(allowed.includes(set) ? set : 'notification');
+  return { ok: true, available: sound.available() };
+});
+ipcMain.handle('sound:mute', (_e, muted) => {
+  sound.setMuted(muted);
+  config.set('soundMuted', !!muted);
+  if (muted) sound.stop();
+  return { muted: sound.isMuted() };
+});
+ipcMain.handle('sound:volume', (_e, value) => {
+  const v = sound.setVolume(value);
+  config.set('soundVolume', v);
+  return { volume: v };
+});
+ipcMain.handle('notify:poll', async () => {
+  const items = await notify.poll();
+  items.forEach(announce);
+  return items;
+});
+
+ipcMain.handle('hotkey:set', (_e, patch) => {
+  config.setMany({
+    hotkeyEnabled: !!patch.enabled,
+    hotkeyKey: patch.key || 'f5',
+  });
+  startHotkeyWatcher();
+  return { enabled: !!config.get('hotkeyEnabled'), key: config.get('hotkeyKey') };
+});
+
+ipcMain.handle('hotkey:status', () => ({
+  enabled: !!config.get('hotkeyEnabled'),
+  key: config.get('hotkeyKey') || 'f5',
+  running: !!hotkeyProc,
+}));
+
+// ---------- Lifecycle ----------
+
+app.whenReady().then(() => {
+  sound.setMuted(!!config.get('soundMuted'));
+  sound.setVolume(config.get('soundVolume') ?? 0.6);
+  createPetWindow();
+  createPanelWindow();
+  createBubbleWindow();
+  createTray();
+  startPolling();
+  startHotkeyWatcher();
+  setTimeout(() => showBubble('Rawr. I am Laowuu. Click me, or hold me and talk.', 7000), 1200);
+  const startupTab = openTabArg || config.get('startupTab');
+  if (startupTab) {
+    setTimeout(() => openPanel(startupTab), 1500);
+    if (!openTabArg) config.set('startupTab', ''); // one-shot, don't nag on every launch
+  }
+  // Establish the notification baseline shortly after launch.
+  setTimeout(() => {
+    notify.poll()
+      .then((items) => items.forEach(announce))
+      .catch((e) => console.warn('Initial poll failed:', e.message));
+  }, 8000);
+});
+
+app.on('window-all-closed', (e) => {
+  // keep the pet alive in the tray
+  if (process.platform !== 'darwin') app.quit();
+});
+
+app.on('activate', () => {
+  if (!petWindow) createPetWindow();
+});
+
+app.on('before-quit', () => {
+  clearInterval(walkTimer);
+  walkTimer = null;
+  clearInterval(pollTimer);
+  pollTimer = null;
+  stopHotkeyWatcher();
+  sound.stop();
+  if (petWindow) {
+    const [x, y] = petWindow.getPosition();
+    config.set('petPosition', { x, y });
+  }
+  if (voiceSession) voiceSession.cancel();
+});

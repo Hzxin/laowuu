@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Laowuu animation preview</title>
+  <link rel="stylesheet" href="pet.css">
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: #ece8e1;
+      font: 14px/1.5 system-ui, -apple-system, sans-serif;
+      color: #292524;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+    }
+    .stage {
+      position: relative;
+      width: 340px;
+      height: 260px;
+      border-radius: 18px;
+      background: linear-gradient(180deg, #f7f4ef 0%, #d9d2c7 100%);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.8), 0 18px 40px rgba(0,0,0,.12);
+      overflow: hidden;
+    }
+    .controls { display: flex; gap: 10px; }
+    button {
+      border: 0;
+      border-radius: 999px;
+      padding: 9px 18px;
+      background: #292524;
+      color: #fff;
+      font: inherit;
+      cursor: pointer;
+    }
+    button:hover { background: #44403c; }
+    #status { min-height: 20px; color: #78716c; }
+  </style>
+</head>
+<body>
+  <div class="stage">
+    <div id="pet" class="pet" title="Click: panel · Double-click: scratch">
+      <div class="shadow"></div>
+      <div class="zzz">z z z</div>
+      <div class="cat-rig" aria-hidden="true">
+        <div class="cat-motion">
+          <img class="cat-layer cat-base" src="assets/laowuu.png" draggable="false" alt="">
+          <img class="cat-layer leg leg-fl" src="assets/laowuu.png" draggable="false" alt="">
+          <img class="cat-layer leg leg-fr" src="assets/laowuu.png" draggable="false" alt="">
+          <img class="cat-layer leg leg-rl" src="assets/laowuu.png" draggable="false" alt="">
+          <img class="cat-layer leg leg-rr" src="assets/laowuu.png" draggable="false" alt="">
+          <img class="cat-layer tail" src="assets/laowuu.png" draggable="false" alt="">
+          <div class="scratch-marks"><i></i><i></i><i></i></div>
+        </div>
+      </div>
+      <div id="badge" class="badge hidden">0</div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button onclick="window.laowuuPet.walk(70)">Walk →</button>
+    <button onclick="window.laowuuPet.walk(-70)">← Walk</button>
+    <button onclick="window.laowuuPet.scratch()">Scratch</button>
+  </div>
+  <div id="status">Double-click the cat to scratch. Idle animations run automatically.</div>
+
+  <script>
+    // Minimal stand-in for the Electron bridge so pet.js can run in a browser.
+    window.laowuu = {
+      drag() {},
+      savePosition() {},
+      openPanel() {},
+      say() {},
+      walk(dx) {
+        document.getElementById('status').textContent =
+          'Walking ' + (dx > 0 ? 'right' : 'left') + '…';
+      },
+      onPlay() {},
+      onBubbleText() {},
+    };
+  </script>
+  <script src="pet.js"></script>
+  <script>
+    const action = new URLSearchParams(location.search).get('act');
+    if (action === 'scratch') setTimeout(() => window.laowuuPet.scratch(), 120);
+    if (action === 'walk') setTimeout(() => window.laowuuPet.walk(70), 120);
+  </script>
+</body>
+</html>

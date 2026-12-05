@@ -1,0 +1,313 @@
+# Laowuu — desktop pet
+
+A grumpy orange tabby that lives on your macOS desktop. It watches your inbox
+and calendar, keeps a daily work log, shows your recent GitHub activity, and
+hands spoken or typed tasks to [WorkBuddy](https://www.workbuddy.ai).
+
+![Laowuu](src/assets/laowuu.png)
+
+## What it does
+
+- **Always-on-top cat** you can drag anywhere. It breathes, walks, scratches,
+  naps, and talks back in a speech bubble.
+- **Right-click menu** listing everything it can do.
+- **Inbox** — unread Gmail, announced when something new arrives.
+- **Calendar** — a real month grid merging Google Calendar with a local JSON
+  file you control.
+- **Jobsheet** — a daily CSV work log (job + hours) with inline editing and
+  backups.
+- **GitHub** — your recent commits and pull requests, grouped by day.
+- **Hold to talk** — press and hold the cat (or a hotkey), speak, release.
+  Laowuu transcribes with macOS Speech and sends the task to WorkBuddy.
+- **Notifications** — new mail, an event starting within 15 minutes, or your
+  own reminders make the cat call out.
+- **Feed the cat** — drop files on it and they go to the macOS Trash
+  (recoverable, never a permanent delete).
+- **Menu bar tray icon** for quick access and quit.
+
+Everything is opt-in. With no accounts connected it is just a cat that walks
+around your screen.
+
+## Requirements
+
+| Need | For |
+|------|-----|
+| macOS 11 or newer | everything |
+| Node.js 18+ and npm | running the app |
+| Xcode Command Line Tools (`swiftc`) | building the speech helper |
+| ImageMagick (`brew install imagemagick`) | only to regenerate the sprite parts |
+
+## Quick start
+
+```bash
+git clone https://github.com/Hzxin/laowuu.git
+cd laowuu
+npm install
+npm start
+```
+
+The cat appears near the bottom-right of your screen.
+
+If `npm start` gives you a blank window or a module error, use the wrapper — it
+clears `NODE_OPTIONS` and `ELECTRON_RUN_AS_NODE`, which some agent runtimes
+inject and which force Electron into Node-only mode:
+
+```bash
+./launch.sh
+```
+
+### Optional: a real `.app` bundle
+
+`Laowuu.app` is a thin launcher around this folder, so it has to know where the
+project lives — generate it locally:
+
+```bash
+npm run build:app     # writes ./Laowuu.app
+open Laowuu.app
+```
+
+## Talking to the cat
+
+| Action | What happens |
+|--------|--------------|
+| **Click** | opens the control panel |
+| **Right-click** | opens the menu of everything Laowuu can do |
+| **Double-click** | scratch |
+| **Press and hold** | start listening; release to send |
+| **Drag** | move the cat |
+| **Drop files on it** | moves them to the Trash (recoverable) |
+
+The same actions are in the right-click menu and the menu bar tray icon. The
+cat also wanders off on its own: a short walk every 18–36 seconds, a scratch
+every minute or two.
+
+## The panel
+
+| Tab | What it holds |
+|-----|---------------|
+| **Inbox** | unread Gmail |
+| **Calendar** | month grid, day panel, agenda, and a **+ New event** form that writes to your local file |
+| **Jobsheet** | today's work log |
+| **GitHub** | recent commits and PRs |
+| **Send** | type a task for WorkBuddy instead of speaking it |
+| **Voice** | hotkey, permission status, sound controls, notifications |
+| **Settings** | Google credentials, refresh interval, local calendar path |
+
+Open the panel straight onto a tab from a terminal:
+
+```bash
+./launch.sh --tab=jobsheet
+```
+
+Valid values: `inbox`, `calendar`, `jobsheet`, `github`, `send`, `voice`,
+`settings`. When launching from `Laowuu.app`, LaunchServices does not forward
+arguments — set `startupTab` in `~/.laowuu/config.json` instead. It is one-shot:
+Laowuu opens on that tab once, then clears the key.
+
+## Google setup (Gmail + Calendar)
+
+1. Open <https://console.cloud.google.com/apis/credentials>.
+2. Create a project, or use an existing one.
+3. Enable the **Gmail API** and the **Google Calendar API** under
+   *APIs & Services → Library*.
+4. Create an **OAuth client ID** of type **Desktop app**.
+5. Paste the Client ID and Client secret into Laowuu's *Settings* tab.
+6. Click **Save**, then **Connect Google**, and allow access in the browser.
+
+Requested scopes are read-only: `gmail.readonly`, `calendar.readonly` and
+`userinfo.email`. Tokens are stored in `~/.laowuu/config.json` with `0600`
+permissions.
+
+### Your own calendar file
+
+Laowuu merges Google Calendar with `~/.laowuu/calendar.json`:
+
+```json
+[
+  {
+    "title": "Standup",
+    "date": "2026-12-06",
+    "time": "10:00",
+    "endTime": "10:15",
+    "location": "Zoom",
+    "notes": "Bring the silly cat"
+  }
+]
+```
+
+These appear alongside Google events, tagged `local`. The *Calendar* tab has an
+**Open file** button.
+
+## GitHub
+
+The *GitHub* tab shows commits you authored and pull requests you opened or
+reviewed, grouped by day. Laowuu calls the GitHub API directly with a token you
+provide.
+
+1. Create a classic token with the `repo` and `read:user` scopes (the tab links
+   straight to the right page).
+2. Paste it in and press **Save & connect**.
+
+The token is stored in `~/.laowuu/config.json` with `0600` permissions.
+**Disconnect** clears it. Commit search covers the default branch only, so work
+on other branches shows up once it lands there.
+
+## Hold to talk → WorkBuddy
+
+Press and hold the cat for about a third of a second, speak, then release — or
+hold the hotkey (F5 by default) from anywhere. Laowuu:
+
+1. records from the microphone and transcribes with the macOS Speech framework,
+2. opens a WorkBuddy task with your words already in the input box,
+3. presses Return to send it,
+4. hands focus back to whatever app you were in.
+
+The deep link only prefills the input; the Return keypress is why Accessibility
+is required.
+
+### Build the speech helper first
+
+The recorder is a small Swift binary that is not committed:
+
+```bash
+npm run build:voice
+```
+
+Until you build it, Laowuu says the helper is missing and everything else keeps
+working.
+
+### Permissions (one-time)
+
+Enable these in **System Settings → Privacy & Security**:
+
+| Permission | Why |
+|------------|-----|
+| Microphone | record while you hold |
+| Speech Recognition | transcribe what you said |
+| Accessibility | watch the hotkey and press Return |
+
+The *Voice* tab shows the live status of all three and has buttons that jump to
+each settings pane.
+
+### About the hotkey
+
+F5 on a MacBook is a media key, so the watcher listens for both regular key
+events and media-key events. It only listens — it never swallows the key — so
+your keyboard brightness still changes while you talk. To stop that, turn on
+**Use F1, F2, etc. as standard function keys** in *System Settings → Keyboard*.
+Change the key, or switch the hotkey off, in the *Voice* tab; a restart applies
+a new key.
+
+## Sounds (optional)
+
+No audio ships with this repository — add your own clips to `assets/sounds/`.
+Every trigger silently does nothing when its clip is missing, so the app is
+fully functional without sound. See
+[`assets/sounds/README.md`](assets/sounds/README.md) for the filenames and
+triggers. Mute, volume and test buttons live in the *Voice* tab.
+
+## Notifications
+
+Every few minutes Laowuu checks three sources and announces anything new:
+
+- **Gmail** — unread messages it has not seen before.
+- **Calendar** — an event starting within the next 15 minutes.
+- **Reminders** — `~/.laowuu/reminders.json`:
+
+```json
+[
+  { "text": "Call the vet", "at": "2026-12-06T09:30" }
+]
+```
+
+The first check only records a baseline, so you never get a burst of old items.
+**Check mail & calendar now** in the *Voice* tab (or the right-click menu)
+forces a check.
+
+## Jobsheet (CSV)
+
+One CSV per day at `~/.laowuu/jobsheet/<YYYY-MM-DD>.csv`, always with this
+header:
+
+```csv
+job,hours
+Fix login redirect bug on staging,1.5
+Review PR #214 - payment webhook retry,0.75
+Write weekly status update,0.5
+```
+
+The tab gives you day navigation, inline editing, a running total, **Back up**
+(copies the day into `~/.laowuu/backups/`) and **Show in Finder**. Writes are
+atomic, and the parser handles quoted fields, embedded commas and CRLF — so you
+can safely edit the same file in Excel, Numbers or a text editor. Hours are
+plain decimals: `1.5`, not `1h30m`.
+
+## Animations
+
+The cat is one flat PNG. `scripts/build-parts.sh` cuts it into a body layer plus
+four leg sprites and feathers the top edge of each leg, so limbs can move
+without ever opening a hole in the body. The resting pose is pixel-identical to
+the source image.
+
+Regenerate the parts after changing `src/assets/laowuu.png`:
+
+```bash
+npm run build:parts
+```
+
+Preview idle, walk and scratch in a browser without launching Electron by
+opening `src/animation-preview.html`.
+
+## Privacy
+
+- Nothing is sent anywhere until you connect an account.
+- Google and GitHub calls go straight from your machine to their APIs with
+  credentials you provide.
+- Speech recognition runs on-device by default; tick **Use Apple's cloud
+  recognizer** in the *Voice* tab if you want Apple's servers instead.
+- All local state lives in `~/.laowuu/` (`0600` on `config.json`): Google and
+  GitHub tokens, pet position, jobsheets, backups, reminders and voice history.
+
+## Project layout
+
+| Path | Purpose |
+|------|---------|
+| `main.js` | Electron main process: windows, tray, right-click menu, IPC |
+| `preload.js` | secure renderer bridge |
+| `src/pet.*` | cat window, layered animations, dragging, hold-to-talk |
+| `src/panel.*` | control panel UI |
+| `src/bubble.*` | speech bubble window |
+| `src/animation-preview.html` | browser preview of the animations |
+| `src/assets/parts/` | generated body + leg sprites |
+| `src/services/auth.js` | Google OAuth with a local callback server |
+| `src/services/gmail.js` | unread Gmail reader |
+| `src/services/calendar.js` | Google + local calendar merger |
+| `src/services/github.js` | GitHub REST: token check, commits and PRs |
+| `src/services/jobsheet.js` | daily CSV read/write, atomic save, backups |
+| `src/services/voice.js` | spawns the speech helper, parses transcripts |
+| `src/services/workbuddy.js` | deep link + Accessibility send |
+| `src/services/taskwatch.js` | watches WorkBuddy transcripts for task completion |
+| `src/services/notify.js` | Gmail / calendar / reminder polling |
+| `src/services/sound.js` | clip sets per trigger, `afplay` playback |
+| `src/services/swallow.js` | moves dropped files to the Trash |
+| `src/services/config.js` | `~/.laowuu/config.json` persistence |
+| `native/laowuu-listen.swift` | macOS Speech recorder and transcriber |
+| `scripts/build-parts.sh` | regenerates the sprite parts |
+| `scripts/make-app.sh` | generates `Laowuu.app` for this machine |
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---------|-----|
+| Blank window or module error on `npm start` | use `./launch.sh` |
+| "Speech helper is missing" | run `npm run build:voice` |
+| Voice does nothing | check the three permissions in the *Voice* tab |
+| "Laowuu needs Accessibility permission" | enable Laowuu (and Electron, if listed) in *Privacy & Security → Accessibility* |
+| Panel opens on the wrong tab | `startupTab` is one-shot — set it again, or use `./launch.sh --tab=…` |
+| Jobsheet looks stale after editing elsewhere | press **Refresh** in the tab |
+
+Run `npm run dev` to open DevTools for the pet and panel.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
