@@ -1,5 +1,12 @@
 # Laowuu — desktop pet
 
+> **A WorkBuddy @ Singapore workshop project.**
+> Built start to finish in about **one hour**, using one main chat plus five
+> parallel worker chats. The exact prompts, the model used in each session, the
+> assets, and the method are all written up in
+> **[BUILD-STORY.md](BUILD-STORY.md)** — start there if you want to build
+> something like this yourself.
+
 A grumpy orange tabby that lives on your macOS desktop. It watches your inbox
 and calendar, keeps a daily work log, shows your recent GitHub activity, and
 hands spoken or typed tasks to [WorkBuddy](https://www.workbuddy.ai).
