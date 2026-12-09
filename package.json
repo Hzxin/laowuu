@@ -1,14 +1,16 @@
 {
   "name": "laowuu-desktop-pet",
   "version": "0.1.0",
-  "description": "Laowuu - a grumpy orange tabby desktop pet for macOS that reads your Gmail and calendar, listens when you hold it, and hands tasks to WorkBuddy.",
+  "description": "Laowuu - a desktop cat for macOS and Windows that watches your calendar and hands tasks to WorkBuddy.",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
     "dev": "electron . --dev",
     "build:voice": "swiftc -O native/laowuu-listen.swift -o native/laowuu-listen -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker native/listen-Info.plist && mkdir -p native/LaowuuListen.app/Contents/MacOS && cp native/laowuu-listen native/LaowuuListen.app/Contents/MacOS/laowuu-listen && codesign --force --sign - native/LaowuuListen.app",
     "build:app": "bash scripts/make-app.sh",
-    "build:parts": "bash scripts/build-parts.sh"
+    "build:parts": "bash scripts/build-parts.sh",
+    "test": "node --test",
+    "build:windows": "electron-packager . Laowuu --platform=win32 --arch=x64 --out=dist --asar --overwrite --ignore=^/native --ignore=^/test --ignore=^/scripts"
   },
   "keywords": [
     "desktop-pet",
@@ -29,6 +31,7 @@
   },
   "homepage": "https://github.com/Hzxin/laowuu#readme",
   "devDependencies": {
+    "@electron/packager": "18.4.4",
     "electron": "^33.3.0"
   },
   "dependencies": {

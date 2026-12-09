@@ -22,10 +22,10 @@ async function swallowOne(target) {
   }
 
   try {
-    // Recoverable: the file goes to the macOS Trash, not a permanent delete.
+    // Electron moves the file to the operating system's recoverable trash.
     await shell.trashItem(filePath);
     if (fs.existsSync(filePath)) {
-      return { path: filePath, ok: false, reason: 'Could not move it to the Trash.' };
+      return { path: filePath, ok: false, reason: 'Could not move it to the Trash or Recycle Bin.' };
     }
     return { path: filePath, ok: true, name: path.basename(filePath), size: stat.size };
   } catch (e) {

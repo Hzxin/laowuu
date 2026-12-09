@@ -19,6 +19,8 @@ contextBridge.exposeInMainWorld('laowuu', {
   swallowFiles: (paths) => ipcRenderer.invoke('file:swallow', paths),
 
   // voice — hold the cat to talk
+  supportsVoice: process.platform === 'darwin',
+  opensTaskDraft: process.platform === 'win32',
   voiceStart: () => ipcRenderer.invoke('voice:start'),
   voiceStop: () => ipcRenderer.invoke('voice:stop'),
   voiceCancel: () => ipcRenderer.invoke('voice:cancel'),
@@ -35,6 +37,8 @@ contextBridge.exposeInMainWorld('laowuu', {
 
   onCoat: (callback) => ipcRenderer.on('pet:coat', (_event, state) => callback(state)),
   // sounds + notifications
+  onSoundClip: (cb) => ipcRenderer.on('sound:clip', (_e, clip) => cb(clip)),
+  soundEnded: (id) => ipcRenderer.send('sound:ended', id),
   testSound: (set) => ipcRenderer.invoke('sound:test', set),
   setMuted: (muted) => ipcRenderer.invoke('sound:mute', muted),
   setVolume: (value) => ipcRenderer.invoke('sound:volume', value),

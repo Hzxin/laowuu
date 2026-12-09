@@ -90,10 +90,12 @@ pet.addEventListener('mousedown', (e) => {
   lastY = e.screenY;
   downX = lastX; downY = lastY;
   clearTimeout(holdTimer);
-  holdTimer = setTimeout(() => {
-    // Still holding and not dragging → start listening.
-    if (pressing && !moved) startListening();
-  }, HOLD_MS);
+  if (bridge.supportsVoice) {
+    holdTimer = setTimeout(() => {
+      // Still holding and not dragging → start listening.
+      if (pressing && !moved) startListening();
+    }, HOLD_MS);
+  }
 });
 
 window.addEventListener('mousemove', (e) => {
@@ -193,6 +195,24 @@ function perform(name) {
 window.laowuuPet = { walk, scratch, nap, hiss, perk: () => react('command'), alertShake: () => react('notification') };
 bridge.onPlay?.(perform);
 bridge.onFx?.(event => react(event.type));
+
+let cue = null;
+bridge.onSoundClip?.(clip => {
+  cue?.pause();
+  cue = null;
+  if (!clip) return;
+  const audio = new Audio('../assets/sounds/' + encodeURIComponent(clip.filename));
+  cue = audio;
+  audio.volume = clip.volume;
+  const finish = () => {
+    if (cue !== audio) return;
+    cue = null;
+    bridge.soundEnded(clip.id);
+  };
+  audio.addEventListener('ended', finish, { once: true });
+  audio.addEventListener('error', finish, { once: true });
+  audio.play().catch(finish);
+});
 bridge.onBubbleText(() => {});
 bridge.onCoat?.(event => {
   if (event.coat) setCoat(event.coat);

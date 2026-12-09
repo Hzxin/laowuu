@@ -1,5 +1,14 @@
 const $ = (id) => document.getElementById(id);
 const api = window.laowuu;
+if (!api.supportsVoice) {
+  document.querySelectorAll('[data-macos]').forEach(element => element.classList.add('hidden'));
+  document.querySelector('[data-go="voice"]').textContent = 'Sound';
+  $('voiceHeading').textContent = 'Sound';
+}
+if (api.opensTaskDraft) {
+  $('sendManual').textContent = 'Open in WorkBuddy';
+  $('sendShortcut').textContent = 'Ctrl + Enter to open. Submit the draft in WorkBuddy.';
+}
 let cfg = {};
 let toastTimer = null;
 
@@ -47,7 +56,7 @@ function refreshActiveView() {
   if (activeTab === 'calendar') refreshCalendar();
   if (activeTab === 'jobsheet') refreshJobsheet();
   if (activeTab === 'github') refreshGithub();
-  if (activeTab === 'voice') refreshPermissions();
+  if (activeTab === 'voice' && api.supportsVoice) refreshPermissions();
   if (activeTab === 'send') renderHistory();
 }
 
@@ -733,10 +742,12 @@ $('sendManual').addEventListener('click', async () => {
   const text = $('manualPrompt').value.trim();
   if (!text) { toast('Type a task first'); return; }
   $('sendManual').disabled = true;
-  $('sendStatus').textContent = 'Sending…';
+  $('sendStatus').textContent = api.opensTaskDraft ? 'Opening…' : 'Sending…';
   try {
     const res = await api.sendToWorkBuddy(text);
-    if (res.ok) {
+    if (res.ok && res.status === 'draft') {
+      $('sendStatus').textContent = 'Draft handed off. Submit it in WorkBuddy.';
+    } else if (res.ok) {
       $('sendStatus').textContent = 'Sent';
       $('manualPrompt').value = '';
     } else {

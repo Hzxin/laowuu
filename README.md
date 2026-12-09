@@ -7,9 +7,9 @@
 > **[BUILD-STORY.md](BUILD-STORY.md)** — start there if you want to build
 > something like this yourself.
 
-A grumpy orange tabby that lives on your macOS desktop. It watches your inbox
+A grumpy orange tabby that lives on your Windows or macOS desktop. It watches your inbox
 and calendar, keeps a daily work log, shows your recent GitHub activity, and
-hands spoken or typed tasks to [WorkBuddy](https://www.workbuddy.ai).
+hands tasks to [WorkBuddy](https://www.workbuddy.ai).
 
 ![LaoWu and the seal-point Siamese facing each other](src/assets/companions.png)
 
@@ -24,13 +24,13 @@ hands spoken or typed tasks to [WorkBuddy](https://www.workbuddy.ai).
 - **Jobsheet** — a daily CSV work log (job + hours) with inline editing and
   backups.
 - **GitHub** — your recent commits and pull requests, grouped by day.
-- **Hold to talk** — press and hold the cat (or a hotkey), speak, release.
+- **Hold to talk (macOS)** — press and hold the cat (or a hotkey), speak, release.
   Laowuu transcribes with macOS Speech and sends the task to WorkBuddy.
 - **Notifications** — new mail, an event starting within 15 minutes, or your
   own reminders make the cat call out.
-- **Feed the cat** — drop files on it and they go to the macOS Trash
-  (recoverable, never a permanent delete).
-- **Menu bar tray icon** for quick access and quit.
+- **Feed the cat** — drop files on it and they go to the Recycle Bin on
+  Windows or the Trash on macOS.
+- **Tray icon** for quick access and quit.
 
 Everything is opt-in. With no accounts connected it is just a cat that walks
 around your screen.
@@ -39,7 +39,8 @@ around your screen.
 
 | Need | For |
 |------|-----|
-| macOS 11 or newer | everything |
+| Windows 10 or 11 (x64) | desktop pet and typed WorkBuddy drafts |
+| macOS 11 or newer | desktop pet, hold-to-talk and automatic task submission |
 | Node.js 18+ and npm | running the app |
 | Xcode Command Line Tools (`swiftc`) | building the speech helper |
 | ImageMagick (`brew install imagemagick`) | only to regenerate the sprite parts |
@@ -49,11 +50,32 @@ around your screen.
 ```bash
 git clone https://github.com/Hzxin/laowuu.git
 cd laowuu
-npm install
+npm ci
 npm start
 ```
 
 The cat appears near the bottom-right of your screen.
+
+### Windows portable build
+
+[Download the Windows x64 preview](https://github.com/Hzxin/laowuu/releases/tag/v0.1.0-windows-preview).
+Extract the ZIP and open `Laowuu.exe`.
+
+To build from source:
+
+```powershell
+npm run build:windows
+```
+
+Open `dist/Laowuu-win32-x64/Laowuu.exe`. To move Laowuu to another PC,
+copy the whole folder. This build is unsigned.
+
+With WorkBuddy for Windows installed, open **Tasks**, type a prompt and select
+**Open in WorkBuddy**. Review and submit the draft in WorkBuddy. If the link
+cannot open or the prompt is too long, copy the text into WorkBuddy directly.
+Hold-to-talk and its global hotkey are disabled on Windows.
+
+### macOS launch options
 
 If `npm start` gives you a blank window or a module error, use the wrapper — it
 clears `NODE_OPTIONS` and `ELECTRON_RUN_AS_NODE`, which some agent runtimes
@@ -63,7 +85,7 @@ inject and which force Electron into Node-only mode:
 ./launch.sh
 ```
 
-### Optional: a real `.app` bundle
+#### Optional macOS `.app` bundle
 
 `Laowuu.app` is a thin launcher around this folder, so it has to know where the
 project lives — generate it locally:
@@ -80,9 +102,9 @@ open Laowuu.app
 | **Click** | opens the control panel |
 | **Right-click** | opens the menu of everything Laowuu can do |
 | **Double-click** | scratch |
-| **Press and hold** | start listening; release to send |
+| **Press and hold (macOS)** | start listening, then release to send |
 | **Drag** | move the cat |
-| **Drop files on it** | moves them to the Trash (recoverable) |
+| **Drop files on it** | moves them to the Recycle Bin or Trash |
 
 The same actions are in the right-click menu and the menu bar tray icon. The
 cat also wanders off on its own: a short walk every 18–36 seconds, a scratch
@@ -97,7 +119,7 @@ every minute or two.
 | **Inbox** | Read unread Gmail and open a message. |
 | **Calendar** | Browse the month or agenda and add local events. |
 | **Work log** | Edit the daily jobsheet or switch to GitHub activity. |
-| **Tasks** | Send a task to WorkBuddy, review dictated drafts, and see recent commands. |
+| **Tasks** | Open a draft in WorkBuddy on Windows, or send a typed or dictated task on macOS. See recent commands on either platform. |
 | **Settings** | Manage connections, preferences, voice, hotkeys, and sounds. |
 
 Drag **Cat size** in the panel header for a live adjustment from 50% to 220%. The cat remembers this size after you switch coats or relaunch. Choose English or Chinese for mail, calendar, and task dialogue under **Settings → Preferences → Cat dialogue**.
@@ -163,7 +185,7 @@ The token is stored in `~/.laowuu/config.json` with `0600` permissions.
 **Disconnect** clears it. Commit search covers the default branch only, so work
 on other branches shows up once it lands there.
 
-## Hold to talk → WorkBuddy
+## Hold to talk → WorkBuddy (macOS)
 
 Press and hold the cat for about a third of a second, speak, then release — or
 hold the hotkey (F5 by default) from anywhere. Laowuu:

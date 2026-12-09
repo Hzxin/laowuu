@@ -1,4 +1,4 @@
-const { clipboard, shell } = require('electron');
+const { shell } = require('electron');
 const { execFile } = require('child_process');
 
 // WorkBuddy exposes a task deep link that opens a new task with the prompt
@@ -14,6 +14,7 @@ const SCHEME = 'workbuddy-ai://';
 const TASK_HOST = 'task';
 const SETTLE_MS = 1600;
 const MAX_PROMPT = 8000; // the app truncates beyond this
+const WINDOWS_URL_LIMIT = 2081; // Electron's Windows shell limit
 
 const PRIVACY_PANES = {
   microphone: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone',
@@ -82,9 +83,22 @@ async function send(text, { settleMs = SETTLE_MS, restoreFocus = true } = {}) {
   const clean = String(text || '').trim();
   if (!clean) throw new Error('Nothing to send');
 
+  const url = taskUrl(clean);
+  if (process.platform === 'win32') {
+    if (url.length > WINDOWS_URL_LIMIT) {
+      throw new Error('This task is too long to open in WorkBuddy. Copy it into WorkBuddy instead.');
+    }
+    try {
+      await shell.openExternal(url);
+    } catch {
+      throw new Error('Could not open WorkBuddy. Check that WorkBuddy is installed, or copy the task into it.');
+    }
+    return { ok: true, status: 'draft' };
+  }
+
   const previous = restoreFocus ? await frontmostApp() : null;
 
-  await shell.openExternal(taskUrl(clean));
+  await shell.openExternal(url);
   await new Promise((r) => setTimeout(r, settleMs));
 
   // The link prefills the input; Return submits it.

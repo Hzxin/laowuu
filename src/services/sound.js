@@ -44,6 +44,13 @@ const SETS = {
 let muted = false;
 let current = null;
 let volume = 0.6;
+let sendClip = null;
+let rendererId = 0;
+
+function setRenderer(send) { sendClip = send; }
+function finishRenderer(id) {
+  if (Number.isInteger(id) && current?.id === id) current.finish();
+}
 
 const pending = [];
 let previous = '';
@@ -64,13 +71,23 @@ function play(set, preview = false) {
   if (!files.length) return;
   const choices = files.length > 1 ? files.filter(file => file !== previous) : files;
   previous = choices[Math.floor(Math.random() * choices.length)];
-  const child = spawn('/usr/bin/afplay', ['-v', String(volume), path.join(DIR, previous)], { stdio: 'ignore' });
-  current = child;
+  const playback = { finish, kill: null };
+  current = playback;
   function finish() {
-    if (current !== child) return;
+    if (current !== playback) return;
     current = null;
     if (pending.length) play(pending.shift());
   }
+
+  if (sendClip) {
+    playback.id = ++rendererId;
+    playback.kill = () => sendClip(null);
+    sendClip({ id: playback.id, filename: previous, volume });
+    return;
+  }
+
+  const child = spawn('/usr/bin/afplay', ['-v', String(volume), path.join(DIR, previous)], { stdio: 'ignore' });
+  playback.kill = () => child.kill();
   child.once('close', finish);
   child.once('error', finish);
   return child;
@@ -96,5 +113,5 @@ function available() {
 
 module.exports = {
   play, stop, setMuted, isMuted, setVolume, getVolume,
-  available, filesFor, SETS, DIR,
+  available, filesFor, SETS, DIR, setRenderer, finishRenderer,
 };

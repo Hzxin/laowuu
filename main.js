@@ -16,6 +16,10 @@ const github = require('./src/services/github');
 const { catLine } = require('./src/services/cat-line');
 const taskwatch = require('./src/services/taskwatch');
 
+const supportsVoice = process.platform === 'darwin';
+const isWindows = process.platform === 'win32';
+const recycleLocation = isWindows ? 'Recycle Bin' : 'Trash';
+
 let petWindow = null;
 let panelWindow = null;
 let bubbleWindow = null;
@@ -67,9 +71,13 @@ function createPetWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
+      ...(isWindows && { autoplayPolicy: 'no-user-gesture-required' }),
     },
   });
 
+  if (isWindows) sound.setRenderer((clip) => {
+    if (petWindow && !petWindow.isDestroyed()) petWindow.webContents.send('sound:clip', clip);
+  });
   petWindow.setAlwaysOnTop(true, 'floating', 1);
   petWindow.webContents.on('context-menu', (event, point) => {
     event.preventDefault();
@@ -88,7 +96,10 @@ function createPetWindow() {
     petWindow.setPosition(display.x + display.width - petWindow.getSize()[0] - 30, display.y + display.height - petWindow.getSize()[1] - 30);
   }
 
-  petWindow.on('closed', () => { petWindow = null; });
+  petWindow.on('closed', () => {
+    petWindow = null;
+    if (isWindows) sound.stop();
+  });
 }
 
 function createPanelWindow() {
@@ -292,7 +303,7 @@ function turnAround() {
 function buildPetMenu() {
   return Menu.buildFromTemplate([
     { label: 'Open panel', click: () => openPanel() },
-    { label: 'Send a task…', click: () => openPanel('send') },
+    { label: isWindows ? 'Open a task in WorkBuddy…' : 'Send a task…', click: () => openPanel('send') },
     { label: "Today's jobsheet", click: () => openPanel('jobsheet') },
     {
       label: 'Check mail & calendar now',
@@ -493,6 +504,7 @@ function endVoice() {
 }
 
 function startVoice() {
+  if (!supportsVoice) return { ok: false, error: 'unsupported_platform' };
   // A previous press may still be flushing its transcript. Killing it here is
   // what threw away earlier captures, so wait for it to finish instead.
   if (voiceStopping) {
@@ -626,7 +638,12 @@ async function sendToWorkBuddy(text, source = 'manual') {
   // Timestamp before sending, so we only consider sessions created by this send.
   const sinceMs = Date.now() - 5000;
   try {
-    await workbuddy.send(clean, { restoreFocus: config.get('restoreFocus') !== false });
+    const result = await workbuddy.send(clean, { restoreFocus: config.get('restoreFocus') !== false });
+    if (result.status === 'draft') {
+      pushHistory({ text: clean, at: new Date().toISOString(), status: 'draft', source });
+      watchTaskCompletion(clean, sinceMs);
+      return result;
+    }
     console.log(`[send] delivered to WorkBuddy (${source}, ${clean.length} chars)`);
     pushHistory({ text: clean, at: new Date().toISOString(), status: 'sent', source });
     const title = clean.slice(0, 48);
@@ -690,7 +707,7 @@ function stopHotkeyWatcher() {
 
 function startHotkeyWatcher() {
   stopHotkeyWatcher();
-  if (!config.get('hotkeyEnabled') || !voice.available()) return;
+  if (!supportsVoice || !config.get('hotkeyEnabled') || !voice.available()) return;
   const key = config.get('hotkeyKey') || 'f5';
   try {
     hotkeyProc = voice.startHotkey({
@@ -759,16 +776,16 @@ ipcMain.on('panel:cat-menu', (event, x, y) => {
   }
 });
 
-// Feed the cat: dropped files are moved to the macOS Trash (recoverable).
+// Feed the cat: move dropped files to the system's recoverable trash.
 ipcMain.handle('file:swallow', async (_e, paths) => {
   const result = await swallow.swallow(paths);
   const names = result.swallowed.map((r) => r.name);
   if (names.length === 1) {
     sound.play('command');
-    showBubble(`Gulp. Swallowed ${names[0]}. It is in the Trash.`, 5000);
+    showBubble(`Gulp. Swallowed ${names[0]}. It is in the ${recycleLocation}.`, 5000);
   } else if (names.length > 1) {
     sound.play('command');
-    showBubble(`Gulp. Swallowed ${names.length} files. They are in the Trash.`, 5000);
+    showBubble(`Gulp. Swallowed ${names.length} files. They are in the ${recycleLocation}.`, 5000);
   } else if (result.refused.length) {
     showBubble(`Refused: ${result.refused[0].reason}`, 5000);
   } else {
@@ -943,18 +960,26 @@ ipcMain.on('jobsheet:reveal', (_e, date) => {
   else shell.openPath(jobsheet.DIR);
 });
 
-ipcMain.handle('voice:start', () => startVoice());ipcMain.handle('voice:stop', () => stopVoice());
+ipcMain.handle('voice:start', () => startVoice());
+ipcMain.handle('voice:stop', () => stopVoice());
 ipcMain.handle('voice:cancel', () => cancelVoice());
 ipcMain.handle('voice:status', async () => {
+  if (!supportsVoice) return { supported: false };
   const perms = await voice.status();
   const accessibility = await workbuddy.accessibilityEnabled();
-  return { ...perms, accessibility };
+  return { supported: true, ...perms, accessibility };
 });
 ipcMain.handle('voice:history', () => config.get('voiceHistory') || []);
 ipcMain.handle('voice:clear-history', () => { config.set('voiceHistory', []); return []; });
 
 ipcMain.handle('workbuddy:send', (_e, text) => sendToWorkBuddy(text, 'manual'));
-ipcMain.on('workbuddy:open-privacy', (_e, name) => workbuddy.openPrivacyPane(name));
+ipcMain.on('workbuddy:open-privacy', (_e, name) => {
+  if (supportsVoice) workbuddy.openPrivacyPane(name);
+});
+
+ipcMain.on('sound:ended', (event, id) => {
+  if (isWindows && event.sender === petWindow?.webContents) sound.finishRenderer(id);
+});
 
 ipcMain.handle('sound:test', (_e, set) => {
   const allowed = ['command', 'commandLoud', 'mail', 'notification', 'done', 'meet'];
@@ -981,6 +1006,7 @@ ipcMain.handle('notify:poll', async () => {
 });
 
 ipcMain.handle('hotkey:set', (_e, patch) => {
+  if (!supportsVoice) return { enabled: false, key: config.get('hotkeyKey') || 'f5', running: false };
   config.setMany({
     hotkeyEnabled: !!patch.enabled,
     hotkeyKey: patch.key || 'f5',
@@ -990,7 +1016,7 @@ ipcMain.handle('hotkey:set', (_e, patch) => {
 });
 
 ipcMain.handle('hotkey:status', () => ({
-  enabled: !!config.get('hotkeyEnabled'),
+  enabled: supportsVoice && !!config.get('hotkeyEnabled'),
   key: config.get('hotkeyKey') || 'f5',
   running: !!hotkeyProc,
 }));
@@ -1006,7 +1032,9 @@ app.whenReady().then(() => {
   createTray();
   startPolling();
   startHotkeyWatcher();
-  setTimeout(() => showBubble(catLine('One tap for my panel. Hold a paw to dictate a task.', '点我开面板，按住我说任务。本喵听着呢！'), 5500), 1200);
+  setTimeout(() => showBubble(supportsVoice
+    ? catLine('One tap for my panel. Hold a paw to dictate a task.', '点我开面板，按住我说任务。本喵听着呢！')
+    : catLine('Click me to open the panel.', '点我打开面板。'), 5500), 1200);
   const startupTab = openTabArg || config.get('startupTab');
   if (startupTab) {
     setTimeout(() => openPanel(startupTab), 1500);

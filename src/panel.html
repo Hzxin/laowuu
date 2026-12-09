@@ -225,9 +225,9 @@
         </div>
         <div class="cmd-actions">
           <button class="btn primary" id="sendManual">Send to WorkBuddy</button>
-          <span class="sub" id="sendStatus"></span>
+          <span class="sub" id="sendStatus" role="status"></span>
         </div>
-        <p class="sub small">⌘ / Ctrl + Enter to send.</p>
+        <p class="sub small" id="sendShortcut">⌘ / Ctrl + Enter to send.</p>
       </div>
 
       <div class="card">
@@ -242,12 +242,12 @@
     <section class="view" id="view-voice">
       <div class="toolbar">
         <div>
-          <h2>Voice &amp; sound</h2>
-          <p class="sub">Press and hold Laowuu, speak your task, release to send it to WorkBuddy.</p>
+          <h2 id="voiceHeading">Voice &amp; sound</h2>
+          <p class="sub" data-macos>Press and hold Laowuu, speak your task, release to send it to WorkBuddy.</p>
         </div>
       </div>
 
-      <details class="card"><summary>Permissions</summary>
+      <details class="card" data-macos><summary>Permissions</summary>
         <div class="perm-row"><span>Microphone</span><span id="permMic" class="pill">checking…</span></div>
         <div class="perm-row"><span>Speech recognition</span><span id="permSpeech" class="pill">checking…</span></div>
         <div class="perm-row"><span>Accessibility (auto-paste)</span><span id="permAx" class="pill">checking…</span></div>
@@ -259,7 +259,7 @@
         </div>
       </details>
 
-      <details class="card"><summary>Hotkey</summary>
+      <details class="card" data-macos><summary>Hotkey</summary>
 
         <div class="form-row">
           <label for="hotkeyKey">Voice key</label>
@@ -351,7 +351,7 @@
         <div class="form-row"><label for="dialogueLanguage">Cat dialogue</label>
           <select id="dialogueLanguage"><option value="">System language</option><option value="zh">简体中文</option><option value="en">English</option></select>
         </div>
-        <div class="form-row"><label for="voiceLocale">Voice language</label><input id="voiceLocale" type="text" placeholder="en-US"></div>
+        <div class="form-row" data-macos><label for="voiceLocale">Voice language</label><input id="voiceLocale" type="text" placeholder="en-US"></div>
         <div class="form-row"><label for="localCalendarFile">Local calendar file</label><input id="localCalendarFile" type="text"></div>
         <div class="settings-actions"><button class="btn primary" id="savePrefs">Save preferences</button>
           <button class="btn" id="checkNow">Check mail &amp; calendar now</button></div>
